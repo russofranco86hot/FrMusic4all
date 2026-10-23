@@ -1561,6 +1561,16 @@ class MusicService :
     private fun handleAudioFocusChange(focusChange: Int) {
         // When focus handling is disabled we never own focus, so ignore stray callbacks.
         if (!audioFocusEnabled) return
+
+        // When live speech transcription is active, never pause, duck, or abandon focus
+        if (com.metrolist.music.lyrics.LiveSpeechTranscriber.isActive) {
+            Timber.d("MusicService: ignoring audio focus change ($focusChange) because LiveSpeechTranscriber is active")
+            hasAudioFocus = true
+            audioFocusVolumeMultiplier.value = 1f
+            lastAudioFocusState = focusChange
+            return
+        }
+
         when (focusChange) {
             AudioManager.AUDIOFOCUS_GAIN,
             AudioManager.AUDIOFOCUS_GAIN_TRANSIENT,
@@ -1637,8 +1647,8 @@ class MusicService :
     }
 
     private fun requestAudioFocus(): Boolean {
-        if (!audioFocusEnabled) {
-            // Never grab focus: allow playback to run mixed with other apps' audio.
+        if (!audioFocusEnabled || com.metrolist.music.lyrics.LiveSpeechTranscriber.isActive) {
+            // Never grab focus or bypass focus when transcription is active
             hasAudioFocus = true
             return true
         }
@@ -1653,6 +1663,7 @@ class MusicService :
     }
 
     private fun abandonAudioFocus() {
+        if (com.metrolist.music.lyrics.LiveSpeechTranscriber.isActive) return
         if (hasAudioFocus) {
             audioFocusRequest?.let { request ->
                 audioManager.abandonAudioFocusRequest(request)

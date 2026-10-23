@@ -24,6 +24,8 @@ import java.io.OutputStream
 import java.lang.ref.WeakReference
 import java.nio.ByteBuffer
 import java.util.Locale
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 enum class TranscriberLanguage(val code: String, val displayName: String, val flag: String) {
     SPANISH("es-419", "Español", "🇪🇸"),
@@ -63,6 +65,9 @@ object LiveSpeechTranscriber {
     val soundLevel: StateFlow<Float> = _soundLevel.asStateFlow()
 
     private var shouldKeepListening = false
+    val isActive: Boolean
+        get() = shouldKeepListening
+
     private var currentLanguageTag: String? = null
     private var consecutiveErrors = 0
 
@@ -70,6 +75,41 @@ object LiveSpeechTranscriber {
     private var audioPipeRead: ParcelFileDescriptor? = null
     private var audioPipeWrite: ParcelFileDescriptor? = null
     private var pipeOutputStream: OutputStream? = null
+
+    private val audioWriteQueue = LinkedBlockingQueue<ByteArray>(25)
+    @Volatile private var isWriterRunning = false
+    private var writerThread: Thread? = null
+
+    private fun startPipeWriter() {
+        stopPipeWriter()
+        isWriterRunning = true
+        writerThread = Thread({
+            while (isWriterRunning && shouldKeepListening) {
+                try {
+                    val chunk = audioWriteQueue.poll(100, TimeUnit.MILLISECONDS) ?: continue
+                    val stream = pipeOutputStream
+                    if (stream != null) {
+                        stream.write(chunk)
+                        stream.flush()
+                    }
+                } catch (e: Exception) {
+                    // Pipe closed, broken or cancelled
+                }
+            }
+        }, "LiveTranscriber-PipeWriter").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun stopPipeWriter() {
+        isWriterRunning = false
+        try {
+            writerThread?.interrupt()
+        } catch (_: Exception) {}
+        writerThread = null
+        audioWriteQueue.clear()
+    }
 
     fun setLanguage(lang: TranscriberLanguage) {
         _selectedLanguage.value = lang
@@ -121,33 +161,37 @@ object LiveSpeechTranscriber {
                 _soundLevel.value = normalized
             }
 
-            // 2. If internal stream mode is active, downsample to 16kHz mono and feed to pipe
-            if (_inputMode.value == AudioInputMode.INTERNAL) {
-                val stream = pipeOutputStream
-                if (stream != null) {
-                    val step = (sampleRate / 16000).coerceAtLeast(1)
-                    val frameBytes = channelCount * 2
-                    val totalFrames = remaining / frameBytes
-                    val outSamples = totalFrames / step
-                    if (outSamples > 0) {
-                        val outBytes = ByteArray(outSamples * 2)
-                        var outIdx = 0
-                        for (f in 0 until totalFrames step step) {
-                            val fPos = pos + f * frameBytes
-                            if (fPos + 2 <= buffer.limit()) {
-                                val sL = buffer.getShort(fPos)
-                                val sR = if (channelCount > 1 && fPos + 4 <= buffer.limit()) buffer.getShort(fPos + 2) else sL
-                                val mono = ((sL.toInt() + sR.toInt()) / 2).toShort()
-                                outBytes[outIdx++] = (mono.toInt() and 0xFF).toByte()
-                                outBytes[outIdx++] = ((mono.toInt() shr 8) and 0xFF).toByte()
-                            }
+            // 2. If internal stream mode is active, downsample to 16kHz mono and feed to non-blocking queue
+            if (_inputMode.value == AudioInputMode.INTERNAL && pipeOutputStream != null) {
+                val ratio = sampleRate.toDouble() / 16000.0
+                val frameBytes = channelCount * 2
+                val totalFrames = remaining / frameBytes
+                val outSamples = (totalFrames / ratio).toInt()
+                if (outSamples > 0) {
+                    val outBytes = ByteArray(outSamples * 2)
+                    var outIdx = 0
+                    var inPos = 0.0
+                    val limit = buffer.limit()
+                    while (inPos < totalFrames && outIdx + 2 <= outBytes.size) {
+                        val f = inPos.toInt()
+                        val fPos = pos + f * frameBytes
+                        if (fPos + 2 <= limit) {
+                            val sL = buffer.getShort(fPos)
+                            val sR = if (channelCount > 1 && fPos + 4 <= limit) buffer.getShort(fPos + 2) else sL
+                            val mono = ((sL.toInt() + sR.toInt()) / 2).toShort()
+                            outBytes[outIdx++] = (mono.toInt() and 0xFF).toByte()
+                            outBytes[outIdx++] = ((mono.toInt() shr 8) and 0xFF).toByte()
                         }
-                        stream.write(outBytes, 0, outIdx)
+                        inPos += ratio
+                    }
+                    if (outIdx > 0) {
+                        val finalBytes = if (outIdx == outBytes.size) outBytes else outBytes.copyOf(outIdx)
+                        audioWriteQueue.offer(finalBytes) // Non-blocking: drops if queue full
                     }
                 }
             }
         } catch (e: Exception) {
-            // Pipe broken or closed
+            // Buffer or math error
         }
     }
 
@@ -326,6 +370,7 @@ object LiveSpeechTranscriber {
                     audioPipeRead = pipe[0]
                     audioPipeWrite = pipe[1]
                     pipeOutputStream = ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])
+                    startPipeWriter()
 
                     putExtra("android.speech.extra.AUDIO_SOURCE", pipe[0])
                     putExtra("android.speech.extra.AUDIO_SOURCE_CHANNEL_COUNT", 1)
@@ -365,6 +410,7 @@ object LiveSpeechTranscriber {
     }
 
     private fun closePipes() {
+        stopPipeWriter()
         try { pipeOutputStream?.close() } catch (_: Exception) {}
         try { audioPipeWrite?.close() } catch (_: Exception) {}
         try { audioPipeRead?.close() } catch (_: Exception) {}

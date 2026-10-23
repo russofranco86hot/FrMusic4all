@@ -20,7 +20,7 @@ class LiveTranscriberAudioProcessor : BaseAudioProcessor() {
     override fun queueInput(inputBuffer: ByteBuffer) {
         if (!inputBuffer.hasRemaining()) return
         val count = inputBuffer.remaining()
-        if (LiveSpeechTranscriber.isListening.value) {
+        if (LiveSpeechTranscriber.isActive) {
             val duplicate = inputBuffer.asReadOnlyBuffer()
             LiveSpeechTranscriber.feedPlaybackPcm(duplicate, inputAudioFormat.sampleRate, inputAudioFormat.channelCount)
         }
