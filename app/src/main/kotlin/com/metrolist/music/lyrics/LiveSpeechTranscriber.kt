@@ -7,9 +7,11 @@ package com.metrolist.music.lyrics
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioFormat
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -18,7 +20,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import timber.log.Timber
+import java.io.OutputStream
 import java.lang.ref.WeakReference
+import java.nio.ByteBuffer
 import java.util.Locale
 
 enum class TranscriberLanguage(val code: String, val displayName: String, val flag: String) {
@@ -29,6 +33,11 @@ enum class TranscriberLanguage(val code: String, val displayName: String, val fl
     AUTO("", "Auto", "🌐"),
 }
 
+enum class AudioInputMode(val displayName: String, val flag: String) {
+    INTERNAL("Audio del streaming", "📻"),
+    MIC("Micrófono del celular", "🎤"),
+}
+
 object LiveSpeechTranscriber {
     private var recognizer: SpeechRecognizer? = null
     private var appContext: Context? = null
@@ -37,6 +46,9 @@ object LiveSpeechTranscriber {
 
     private val _selectedLanguage = MutableStateFlow(TranscriberLanguage.SPANISH)
     val selectedLanguage: StateFlow<TranscriberLanguage> = _selectedLanguage.asStateFlow()
+
+    private val _inputMode = MutableStateFlow(AudioInputMode.INTERNAL)
+    val inputMode: StateFlow<AudioInputMode> = _inputMode.asStateFlow()
 
     private val _isListening = MutableStateFlow(false)
     val isListening: StateFlow<Boolean> = _isListening.asStateFlow()
@@ -54,18 +66,88 @@ object LiveSpeechTranscriber {
     private var currentLanguageTag: String? = null
     private var consecutiveErrors = 0
 
+    // Audio pipe for direct stream injection (API 33+ or compatible recognizers)
+    private var audioPipeRead: ParcelFileDescriptor? = null
+    private var audioPipeWrite: ParcelFileDescriptor? = null
+    private var pipeOutputStream: OutputStream? = null
+
     fun setLanguage(lang: TranscriberLanguage) {
         _selectedLanguage.value = lang
         currentLanguageTag = lang.code.ifBlank { null }
         if (shouldKeepListening) {
-            mainHandler.post {
-                try {
-                    recognizer?.cancel()
-                    startListeningInternal(currentLanguageTag)
-                } catch (e: Exception) {
-                    recreateRecognizer()
+            restartListeningDirect()
+        }
+    }
+
+    fun setInputMode(mode: AudioInputMode) {
+        _inputMode.value = mode
+        if (shouldKeepListening) {
+            restartListeningDirect()
+        }
+    }
+
+    private fun restartListeningDirect() {
+        mainHandler.post {
+            try {
+                recognizer?.cancel()
+                closePipes()
+                startListeningInternal(currentLanguageTag)
+            } catch (e: Exception) {
+                recreateRecognizer()
+            }
+        }
+    }
+
+    fun feedPlaybackPcm(buffer: ByteBuffer, sampleRate: Int, channelCount: Int) {
+        if (!shouldKeepListening) return
+        try {
+            val pos = buffer.position()
+            val remaining = buffer.remaining()
+            if (remaining < 4) return
+
+            // 1. Calculate sound level from playback samples
+            var sum = 0.0
+            val checkSamples = (remaining / 2).coerceAtMost(400)
+            for (i in 0 until checkSamples) {
+                val bytePos = pos + i * 2
+                if (bytePos + 2 <= buffer.limit()) {
+                    val s = buffer.getShort(bytePos)
+                    sum += (s * s)
                 }
             }
+            if (checkSamples > 0) {
+                val rms = Math.sqrt(sum / checkSamples)
+                val normalized = (rms / 28000.0).toFloat().coerceIn(0f, 1f)
+                _soundLevel.value = normalized
+            }
+
+            // 2. If internal stream mode is active, downsample to 16kHz mono and feed to pipe
+            if (_inputMode.value == AudioInputMode.INTERNAL) {
+                val stream = pipeOutputStream
+                if (stream != null) {
+                    val step = (sampleRate / 16000).coerceAtLeast(1)
+                    val frameBytes = channelCount * 2
+                    val totalFrames = remaining / frameBytes
+                    val outSamples = totalFrames / step
+                    if (outSamples > 0) {
+                        val outBytes = ByteArray(outSamples * 2)
+                        var outIdx = 0
+                        for (f in 0 until totalFrames step step) {
+                            val fPos = pos + f * frameBytes
+                            if (fPos + 2 <= buffer.limit()) {
+                                val sL = buffer.getShort(fPos)
+                                val sR = if (channelCount > 1 && fPos + 4 <= buffer.limit()) buffer.getShort(fPos + 2) else sL
+                                val mono = ((sL.toInt() + sR.toInt()) / 2).toShort()
+                                outBytes[outIdx++] = (mono.toInt() and 0xFF).toByte()
+                                outBytes[outIdx++] = ((mono.toInt() shr 8) and 0xFF).toByte()
+                            }
+                        }
+                        stream.write(outBytes, 0, outIdx)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            // Pipe broken or closed
         }
     }
 
@@ -81,8 +163,10 @@ object LiveSpeechTranscriber {
         }
 
         override fun onRmsChanged(rmsdB: Float) {
-            val level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
-            _soundLevel.value = level
+            if (_inputMode.value == AudioInputMode.MIC) {
+                val level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                _soundLevel.value = level
+            }
         }
 
         override fun onBufferReceived(buffer: ByteArray?) {}
@@ -108,7 +192,7 @@ object LiveSpeechTranscriber {
             consecutiveErrors++
             when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
-                    // Normal pauses between sentences; restart immediately without destroying recognizer
+                    // Normal speech pause: resume listening without tearing down recognizer
                     mainHandler.postDelayed({
                         if (shouldKeepListening) {
                             startListeningInternal(currentLanguageTag)
@@ -121,10 +205,9 @@ object LiveSpeechTranscriber {
                             try { recognizer?.cancel() } catch (_: Exception) {}
                             startListeningInternal(currentLanguageTag)
                         }
-                    }, 400)
+                    }, 350)
                 }
                 else -> {
-                    // If repeated client errors, recreate the instance after delay
                     val delayMs = if (consecutiveErrors > 3) 800L else 300L
                     mainHandler.postDelayed({
                         if (shouldKeepListening) {
@@ -190,6 +273,7 @@ object LiveSpeechTranscriber {
         mainHandler.post {
             try {
                 recognizer?.destroy()
+                closePipes()
                 val newRecognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
                     setRecognitionListener(listener)
                 }
@@ -233,7 +317,26 @@ object LiveSpeechTranscriber {
             appContext?.packageName?.let { pkg ->
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, pkg)
             }
+
+            // Setup audio pipe for internal stream mode
+            if (_inputMode.value == AudioInputMode.INTERNAL) {
+                try {
+                    closePipes()
+                    val pipe = ParcelFileDescriptor.createPipe()
+                    audioPipeRead = pipe[0]
+                    audioPipeWrite = pipe[1]
+                    pipeOutputStream = ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])
+
+                    putExtra("android.speech.extra.AUDIO_SOURCE", pipe[0])
+                    putExtra("android.speech.extra.AUDIO_SOURCE_CHANNEL_COUNT", 1)
+                    putExtra("android.speech.extra.AUDIO_SOURCE_ENCODING", AudioFormat.ENCODING_PCM_16BIT)
+                    putExtra("android.speech.extra.AUDIO_SOURCE_SAMPLING_RATE", 16000)
+                } catch (e: Exception) {
+                    Timber.w(e, "LiveSpeech: could not create pipe for internal audio")
+                }
+            }
         }
+
         try {
             rec.startListening(intent)
             _isListening.value = true
@@ -249,6 +352,7 @@ object LiveSpeechTranscriber {
             try {
                 recognizer?.destroy()
                 recognizer = null
+                closePipes()
                 val ctx = activeContextRef?.get() ?: appContext ?: return@post
                 recognizer = SpeechRecognizer.createSpeechRecognizer(ctx).apply {
                     setRecognitionListener(listener)
@@ -260,12 +364,22 @@ object LiveSpeechTranscriber {
         }
     }
 
+    private fun closePipes() {
+        try { pipeOutputStream?.close() } catch (_: Exception) {}
+        try { audioPipeWrite?.close() } catch (_: Exception) {}
+        try { audioPipeRead?.close() } catch (_: Exception) {}
+        pipeOutputStream = null
+        audioPipeWrite = null
+        audioPipeRead = null
+    }
+
     fun stop() {
         shouldKeepListening = false
         _isListening.value = false
         _currentPartialText.value = ""
         _soundLevel.value = 0f
         consecutiveErrors = 0
+        closePipes()
         mainHandler.post {
             try {
                 recognizer?.stopListening()

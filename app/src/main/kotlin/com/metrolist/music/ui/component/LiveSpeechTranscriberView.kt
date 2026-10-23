@@ -6,6 +6,10 @@
 package com.metrolist.music.ui.component
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -44,6 +48,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -66,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.metrolist.music.R
+import com.metrolist.music.lyrics.AudioInputMode
 import com.metrolist.music.lyrics.LiveSpeechTranscriber
 import com.metrolist.music.lyrics.TranscriberLanguage
 
@@ -80,6 +86,7 @@ fun LiveSpeechTranscriberView(
     val lines by LiveSpeechTranscriber.transcribedLines.collectAsStateWithLifecycle()
     val partial by LiveSpeechTranscriber.currentPartialText.collectAsStateWithLifecycle()
     val selectedLanguage by LiveSpeechTranscriber.selectedLanguage.collectAsStateWithLifecycle()
+    val inputMode by LiveSpeechTranscriber.inputMode.collectAsStateWithLifecycle()
     val soundLevel by LiveSpeechTranscriber.soundLevel.collectAsStateWithLifecycle()
 
     val listState = rememberLazyListState()
@@ -157,6 +164,42 @@ fun LiveSpeechTranscriberView(
             .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // --- Input Mode Selector Chips (Streaming vs Microphone) ---
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Entrada:",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            AudioInputMode.entries.forEach { mode ->
+                val isSelected = mode == inputMode
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { LiveSpeechTranscriber.setInputMode(mode) },
+                    label = {
+                        Text(
+                            text = "${mode.flag} ${mode.displayName}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                )
+            }
+        }
+
         // --- Language Selector Chips ---
         Row(
             modifier = Modifier
@@ -212,7 +255,11 @@ fun LiveSpeechTranscriberView(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Reconoce la voz o canto en tiempo real en ${selectedLanguage.displayName} (${selectedLanguage.flag}). Puedes cambiar el idioma arriba.",
+                text = if (inputMode == AudioInputMode.INTERNAL) {
+                    "Transcribe el audio de la radio o streaming directamente en ${selectedLanguage.displayName} (${selectedLanguage.flag}) sin interferencias del entorno."
+                } else {
+                    "Reconoce voz y canto con el micrófono del celular en ${selectedLanguage.displayName} (${selectedLanguage.flag})."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
@@ -247,7 +294,10 @@ fun LiveSpeechTranscriberView(
                     .fillMaxWidth()
                     .padding(vertical = 8.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f, fill = false),
+                ) {
                     Box(
                         modifier = Modifier
                             .size(12.dp)
@@ -259,23 +309,60 @@ fun LiveSpeechTranscriberView(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (isListening) "Escuchando en ${selectedLanguage.displayName} ${selectedLanguage.flag}" else "Transcripción pausada",
+                        text = if (isListening) "${inputMode.flag} En vivo: ${selectedLanguage.displayName} ${selectedLanguage.flag}" else "Transcripción pausada",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = if (isListening) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                     )
                 }
 
-                Row {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     if (lines.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                val clip = ClipData.newPlainText("Transcripción FrMusic4all", lines.joinToString("\n"))
+                                clipboard.setPrimaryClip(clip)
+                                Toast.makeText(context, "Texto copiado al portapapeles", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.content_copy),
+                                contentDescription = "Copiar texto",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        IconButton(
+                            onClick = {
+                                val sendIntent = Intent().apply {
+                                    action = Intent.ACTION_SEND
+                                    putExtra(Intent.EXTRA_TEXT, lines.joinToString("\n"))
+                                    type = "text/plain"
+                                }
+                                val shareIntent = Intent.createChooser(sendIntent, "Compartir transcripción")
+                                context.startActivity(shareIntent)
+                            },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.share),
+                                contentDescription = "Compartir transcripción",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
                         OutlinedButton(
                             onClick = { LiveSpeechTranscriber.clear() },
                             modifier = Modifier.height(32.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         ) {
                             Text("Limpiar", style = MaterialTheme.typography.labelSmall)
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                     }
                     FilledTonalButton(
                         onClick = toggleListening,
@@ -325,14 +412,18 @@ fun LiveSpeechTranscriberView(
                         }
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "Escuchando audio...",
+                            text = if (inputMode == AudioInputMode.INTERNAL) "Escuchando audio del streaming..." else "Escuchando por micrófono...",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Esperando que comience la voz o música en ${selectedLanguage.displayName} (${selectedLanguage.flag}). Mantén buen volumen o habla cerca del micrófono para que el sonido no sea filtrado por la cancelación de ruido.",
+                            text = if (inputMode == AudioInputMode.INTERNAL) {
+                                "Capturando y reconociendo directamente la voz del streaming/radio en ${selectedLanguage.displayName} (${selectedLanguage.flag}). Reproduce una señal que contenga locución o diálogo."
+                            } else {
+                                "Esperando voz en ${selectedLanguage.displayName} (${selectedLanguage.flag}). Mantén buen volumen o habla cerca del micrófono para evitar que la cancelación de ruido filtre el sonido."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
