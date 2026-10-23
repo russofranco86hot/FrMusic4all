@@ -88,6 +88,8 @@ fun LiveSpeechTranscriberView(
     val selectedLanguage by LiveSpeechTranscriber.selectedLanguage.collectAsStateWithLifecycle()
     val inputMode by LiveSpeechTranscriber.inputMode.collectAsStateWithLifecycle()
     val soundLevel by LiveSpeechTranscriber.soundLevel.collectAsStateWithLifecycle()
+    val currentStatus by LiveSpeechTranscriber.currentStatus.collectAsStateWithLifecycle()
+    val lastErrorMessage by LiveSpeechTranscriber.lastErrorMessage.collectAsStateWithLifecycle()
 
     val listState = rememberLazyListState()
 
@@ -412,12 +414,31 @@ fun LiveSpeechTranscriberView(
                         }
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = if (inputMode == AudioInputMode.INTERNAL) "Escuchando audio del streaming..." else "Escuchando por micrófono...",
+                            text = if (inputMode == AudioInputMode.INTERNAL) "Audio del streaming" else "Micrófono del celular",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
+                        if (currentStatus.isNotBlank()) {
+                            Text(
+                                text = currentStatus,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                        }
+                        if (lastErrorMessage != null) {
+                            Text(
+                                text = "Aviso: ${lastErrorMessage!!}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                        }
                         Text(
                             text = if (inputMode == AudioInputMode.INTERNAL) {
                                 "Capturando y reconociendo directamente la voz del streaming/radio en ${selectedLanguage.displayName} (${selectedLanguage.flag}). Reproduce una señal que contenga locución o diálogo."
