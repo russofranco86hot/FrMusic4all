@@ -81,6 +81,7 @@ import com.metrolist.music.LocalIsWatch
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.R
+import com.metrolist.music.ui.utils.focusHighlight
 import com.metrolist.music.constants.PureBlackKey
 import com.metrolist.music.playback.queues.ListQueue
 import com.metrolist.music.radio.RadioCountry
@@ -1098,6 +1099,7 @@ private fun StationItemCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .focusHighlight(RoundedCornerShape(if (isWatch) 10.dp else 16.dp))
             .clip(RoundedCornerShape(if (isWatch) 10.dp else 16.dp))
             .background(cardBackground)
             .clickable(onClick = onClick)

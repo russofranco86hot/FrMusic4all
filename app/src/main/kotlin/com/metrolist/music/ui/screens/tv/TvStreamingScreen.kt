@@ -76,6 +76,7 @@ import com.metrolist.music.R
 import com.metrolist.music.tv.TvCategory
 import com.metrolist.music.tv.TvChannel
 import com.metrolist.music.tv.TvStreamingViewModel
+import com.metrolist.music.ui.utils.focusHighlight
 
 @Composable
 fun TvStreamingScreen(
@@ -110,7 +111,7 @@ fun TvStreamingScreen(
                     }
                 }
             }.onFailure {
-                Toast.makeText(context, "Error al leer el archivo M3U", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.tv_m3u_read_error), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -537,6 +538,7 @@ private fun TvChannelCard(
         ),
         modifier = modifier
             .fillMaxWidth()
+            .focusHighlight(RoundedCornerShape(if (isWatch) 12.dp else 16.dp))
             .clickable(onClick = onPlay),
     ) {
         Row(

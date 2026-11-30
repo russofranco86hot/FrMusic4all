@@ -1292,6 +1292,7 @@
     <string name="tv_import_m3u_file">Importar archivo M3U</string>
     <string name="tv_import_m3u_url">Importar M3U desde URL</string>
     <string name="tv_m3u_url_hint">https://ejemplo.com/lista.m3u</string>
+    <string name="tv_m3u_read_error">Error al leer el archivo M3U</string>
     <string name="tv_m3u_imported_success">Se importaron %d canales IPTV</string>
     <string name="car_mode_title">Modo Conducción</string>
     <string name="car_mode_desc">Interfaz simplificada con botones grandes para manejar</string>
