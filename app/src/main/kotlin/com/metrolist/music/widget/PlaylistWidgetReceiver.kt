@@ -51,6 +51,9 @@ class PlaylistWidgetReceiver : AppWidgetProvider() {
                     putExtra(EXTRA_TARGET_TYPE, intent.getStringExtra(EXTRA_TARGET_TYPE))
                     putExtra(EXTRA_TARGET_ID, intent.getStringExtra(EXTRA_TARGET_ID))
                     putExtra(EXTRA_TARGET_TITLE, intent.getStringExtra(EXTRA_TARGET_TITLE))
+                    putExtra(EXTRA_TARGET_STREAM_URL, intent.getStringExtra(EXTRA_TARGET_STREAM_URL))
+                    putExtra(EXTRA_TARGET_FAVICON, intent.getStringExtra(EXTRA_TARGET_FAVICON))
+                    putExtra(EXTRA_TARGET_COUNTRY, intent.getStringExtra(EXTRA_TARGET_COUNTRY))
                 }
                 try {
                     context.startService(serviceIntent)
@@ -135,11 +138,15 @@ class PlaylistWidgetReceiver : AppWidgetProvider() {
         const val EXTRA_TARGET_TYPE = "playlist_widget_target_type"
         const val EXTRA_TARGET_ID = "playlist_widget_target_id"
         const val EXTRA_TARGET_TITLE = "playlist_widget_target_title"
+        const val EXTRA_TARGET_STREAM_URL = "playlist_widget_target_stream_url"
+        const val EXTRA_TARGET_FAVICON = "playlist_widget_target_favicon"
+        const val EXTRA_TARGET_COUNTRY = "playlist_widget_target_country"
 
         const val TARGET_TYPE_LOCAL = "local"
         const val TARGET_TYPE_ONLINE = "online"
         const val TARGET_TYPE_LIKED = "liked"
         const val TARGET_TYPE_DOWNLOADED = "downloaded"
         const val TARGET_TYPE_TOP = "top"
+        const val TARGET_TYPE_RADIO = "radio"
     }
 }

@@ -17,6 +17,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 import coil3.ImageLoader
 import coil3.request.ImageRequest
@@ -26,6 +27,8 @@ import coil3.toBitmap
 import com.metrolist.music.MainActivity
 import com.metrolist.music.R
 import com.metrolist.music.db.MusicDatabase
+import com.metrolist.music.radio.RadioFavoritesManager
+import com.metrolist.music.radio.RadioStation
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -107,6 +110,7 @@ class MetrolistWidgetManager @Inject constructor(
 
                 val roundedAlbumArt = cachedRoundedAlbumArt ?: defaultRoundedIcon
                 val circularAlbumArt = cachedCircularAlbumArt ?: defaultCircularIcon
+                val favoriteRadios = runCatching { RadioFavoritesManager(context).getFavorites() }.getOrDefault(emptyList())
 
                 // Update main music player widgets
                 widgetIds.forEach { widgetId ->
@@ -119,7 +123,8 @@ class MetrolistWidgetManager @Inject constructor(
                         isPlaying,
                         isLiked,
                         duration,
-                        currentPosition
+                        currentPosition,
+                        favoriteRadios,
                     )
                     runCatching { appWidgetManager.updateAppWidget(widgetId, views) }
                 }
@@ -149,6 +154,18 @@ class MetrolistWidgetManager @Inject constructor(
         )
     }
 
+    suspend fun updateIdleWidgets() {
+        updateWidgets(
+            title = context.getString(R.string.not_playing),
+            artist = context.getString(R.string.tap_to_play),
+            artworkUri = null,
+            isPlaying = false,
+            isLiked = false,
+            duration = 0,
+            currentPosition = 0,
+        )
+    }
+
     private fun createRemoteViewsForSize(
         options: Bundle,
         title: String,
@@ -157,7 +174,8 @@ class MetrolistWidgetManager @Inject constructor(
         isPlaying: Boolean,
         isLiked: Boolean,
         duration: Long,
-        currentPosition: Long
+        currentPosition: Long,
+        favoriteRadios: List<RadioStation>,
     ): RemoteViews {
         val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
         val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
@@ -167,17 +185,17 @@ class MetrolistWidgetManager @Inject constructor(
         // 4x1: approximately 250dp x 40dp (wide single row)
         // Full: approximately 250dp x 110dp (default)
         return when {
-            minWidth < 180 && minHeight < 100 -> {
+            minWidth in 1..179 && minHeight in 1..99 -> {
                 // 2x2 Compact - Only play button with album art
                 createCompactSquareRemoteViews(albumArt, isPlaying)
             }
-            minWidth >= 180 && minHeight < 100 -> {
+            minWidth >= 180 && minHeight in 1..95 -> {
                 // 4x1 Wide - Single row with album art, song info, like and play buttons
                 createCompactWideRemoteViews(title, artist, albumArt, isPlaying, isLiked)
             }
             else -> {
                 // Full layout
-                createRemoteViews(title, artist, albumArt, isPlaying, isLiked, duration, currentPosition)
+                createRemoteViews(title, artist, albumArt, isPlaying, isLiked, duration, currentPosition, favoriteRadios)
             }
         }
     }
@@ -189,7 +207,8 @@ class MetrolistWidgetManager @Inject constructor(
         isPlaying: Boolean,
         isLiked: Boolean,
         duration: Long = 0,
-        currentPosition: Long = 0
+        currentPosition: Long = 0,
+        favoriteRadios: List<RadioStation> = emptyList(),
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_music_player)
 
@@ -218,10 +237,63 @@ class MetrolistWidgetManager @Inject constructor(
 
         // Set click intents
         views.setOnClickPendingIntent(R.id.widget_album_art, openAppIntent)
+        views.setOnClickPendingIntent(R.id.widget_prev_container, previousIntent)
         views.setOnClickPendingIntent(R.id.widget_play_pause_container, playPauseIntent)
+        views.setOnClickPendingIntent(R.id.widget_next_container, nextIntent)
         views.setOnClickPendingIntent(R.id.widget_like_button, likeIntent)
 
+        // Bind up to 4 Quick Favorite Radio buttons
+        val topRadios = favoriteRadios.take(4)
+        views.setViewVisibility(
+            R.id.widget_radio_favorites_row,
+            if (topRadios.isNotEmpty()) View.VISIBLE else View.GONE,
+        )
+        val radioBtnIds = listOf(
+            R.id.widget_radio_fav_1,
+            R.id.widget_radio_fav_2,
+            R.id.widget_radio_fav_3,
+            R.id.widget_radio_fav_4,
+        )
+        radioBtnIds.forEachIndexed { idx, btnId ->
+            val station = topRadios.getOrNull(idx)
+            if (station != null) {
+                val shortLabel = station.name
+                    .replace(Regex("^(Radio|FM|AM)\\s+", RegexOption.IGNORE_CASE), "")
+                    .trim()
+                    .ifBlank { station.name }
+                val isActiveRadio = title.equals(station.name, ignoreCase = true)
+                views.setViewVisibility(btnId, View.VISIBLE)
+                views.setTextViewText(btnId, "📻 $shortLabel")
+                views.setInt(
+                    btnId,
+                    "setBackgroundResource",
+                    if (isActiveRadio) R.drawable.widget_play_pill_bg else R.drawable.widget_like_button_bg,
+                )
+                views.setOnClickPendingIntent(btnId, getRadioPlayIntent(station, 700 + idx))
+            } else {
+                views.setViewVisibility(btnId, View.GONE)
+            }
+        }
+
         return views
+    }
+
+    private fun getRadioPlayIntent(station: RadioStation, requestCode: Int): PendingIntent {
+        val intent = Intent(context, PlaylistWidgetReceiver::class.java).apply {
+            action = PlaylistWidgetReceiver.ACTION_PLAY_TARGET
+            putExtra(PlaylistWidgetReceiver.EXTRA_TARGET_TYPE, PlaylistWidgetReceiver.TARGET_TYPE_RADIO)
+            putExtra(PlaylistWidgetReceiver.EXTRA_TARGET_ID, station.stationuuid.ifBlank { station.streamUrl })
+            putExtra(PlaylistWidgetReceiver.EXTRA_TARGET_TITLE, station.name)
+            putExtra(PlaylistWidgetReceiver.EXTRA_TARGET_STREAM_URL, station.streamUrl)
+            putExtra(PlaylistWidgetReceiver.EXTRA_TARGET_FAVICON, station.favicon)
+            putExtra(PlaylistWidgetReceiver.EXTRA_TARGET_COUNTRY, station.country)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     private suspend fun loadAlbumArt(artworkUri: String, size: Int = 200): Bitmap? {
@@ -404,6 +476,14 @@ class MetrolistWidgetManager @Inject constructor(
 
     private val likeIntent: PendingIntent by lazy {
         broadcastIntent(2, MusicWidgetReceiver::class.java, MusicWidgetReceiver.ACTION_LIKE)
+    }
+
+    private val nextIntent: PendingIntent by lazy {
+        broadcastIntent(6, MusicWidgetReceiver::class.java, MusicWidgetReceiver.ACTION_NEXT)
+    }
+
+    private val previousIntent: PendingIntent by lazy {
+        broadcastIntent(7, MusicWidgetReceiver::class.java, MusicWidgetReceiver.ACTION_PREVIOUS)
     }
 
     private val turntablePlayPauseIntent: PendingIntent by lazy {

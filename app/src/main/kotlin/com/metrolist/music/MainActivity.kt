@@ -109,6 +109,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastAny
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.app.ActivityCompat
@@ -358,6 +359,36 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private val _isInPipMode = mutableStateOf(false)
+
+    fun enterPipMode() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val params = android.app.PictureInPictureParams.Builder()
+                .setAspectRatio(android.util.Rational(16, 9))
+                .build()
+            try {
+                enterPictureInPictureMode(params)
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to enter Picture-in-Picture mode")
+            }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        _isInPipMode.value = isInPictureInPictureMode
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        val isTvOrVideo = playerConnection?.mediaMetadata?.value?.let { meta ->
+            meta.id.startsWith("tv:") || meta.id.startsWith("yt_live_")
+        } == true
+        if (isTvOrVideo && playerConnection?.isPlaying?.value == true && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            enterPipMode()
+        }
+    }
+
     override fun onStop() {
         // Keep the service binding, PlayerConnection and Listen Together wiring alive while
         // the Activity is backgrounded. The MusicService is a foreground service and keeps
@@ -368,6 +399,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        App.unregisterActivity(this)
         if (isFinishing) {
             listenTogetherManager.disconnect()
         }
@@ -405,6 +437,7 @@ class MainActivity : FragmentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        App.registerActivity(this)
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_LTR
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
@@ -613,7 +646,7 @@ class MainActivity : FragmentActivity() {
             resources.configuration.isScreenRound
         }
 
-        val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
+        val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.ON)
         val isSystemInDarkTheme = isSystemInDarkTheme()
         val useDarkTheme =
             remember(darkTheme, isSystemInDarkTheme, isWatch) {
@@ -626,7 +659,7 @@ class MainActivity : FragmentActivity() {
 
         val enableLandscapeScaling by rememberPreference(EnableLandscapeScalingKey, defaultValue = false)
         val userDensityScale by rememberPreference(DensityScaleKey, defaultValue = 1f)
-        val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
+        val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = true)
         val pureBlack =
             remember(pureBlackEnabled, useDarkTheme, isWatch) {
                 isWatch || (pureBlackEnabled && useDarkTheme)
@@ -1073,10 +1106,31 @@ class MainActivity : FragmentActivity() {
                     LocalListenTogetherManager provides listenTogetherManager,
                     LocalChangelogState provides showChangelog,
                     LocalArtistNameAliases provides artistNameAliases,
+                    LocalEnterPip provides { enterPipMode() },
+                    LocalIsInPipMode provides _isInPipMode.value,
                 ) {
-                    if (showChangelog.value) {
-                        ChangelogScreen(onDismiss = { showChangelog.value = false })
-                    }
+                    if (_isInPipMode.value) {
+                        val pipConn = playerConnection
+                        if (pipConn != null) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    val view = android.view.LayoutInflater.from(ctx).inflate(R.layout.exo_texture_player_view, null, false) as androidx.media3.ui.PlayerView
+                                    view.player = pipConn.service.player
+                                    view.useController = false
+                                    view
+                                },
+                                update = { view ->
+                                    if (view.player !== pipConn.service.player) {
+                                        view.player = pipConn.service.player
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    } else {
+                        if (showChangelog.value) {
+                            ChangelogScreen(onDismiss = { showChangelog.value = false })
+                        }
 
                     Scaffold(
                         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -1573,6 +1627,7 @@ class MainActivity : FragmentActivity() {
                 }
             }
             }
+            }
         }
     }
 
@@ -1599,6 +1654,7 @@ class MainActivity : FragmentActivity() {
         data object LikedSongs : WidgetTargetRoute("auto_playlist/liked")
         data object DownloadedSongs : WidgetTargetRoute("auto_playlist/downloaded")
         data class TopSongs(val limit: String) : WidgetTargetRoute("top_playlist/$limit")
+        data object Radio : WidgetTargetRoute("radio")
     }
 
     private fun handleWidgetTargetIntent(
@@ -1630,6 +1686,9 @@ class MainActivity : FragmentActivity() {
 
             PlaylistWidgetReceiver.TARGET_TYPE_TOP ->
                 WidgetTargetRoute.TopSongs(normalizedTargetId ?: "50")
+
+            PlaylistWidgetReceiver.TARGET_TYPE_RADIO ->
+                WidgetTargetRoute.Radio
 
             else -> null
         } ?: return
@@ -1776,3 +1835,5 @@ val LocalChangelogState = staticCompositionLocalOf<MutableState<Boolean>> { erro
 val LocalArtistNameAliases = staticCompositionLocalOf<Map<String, String>> { emptyMap() }
 val LocalIsPlayerExpanded = compositionLocalOf { false }
 val LocalIsWatch = compositionLocalOf { false }
+val LocalEnterPip = staticCompositionLocalOf<(() -> Unit)?> { null }
+val LocalIsInPipMode = compositionLocalOf { false }

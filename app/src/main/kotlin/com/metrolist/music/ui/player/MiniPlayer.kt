@@ -225,6 +225,8 @@ private fun NewMiniPlayer(
             }
         }
     val isDlnaCasting by dlnaHandler?.isCasting?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
+    val isAlexaCasting by com.metrolist.music.playback.AlexaCastManager.isCasting.collectAsStateWithLifecycle()
+    val isSpotifyConnected by com.metrolist.music.playback.SpotifyConnectManager.isConnected.collectAsStateWithLifecycle()
 
     // Swipe settings
     val swipeSensitivity by rememberPreference(SwipeSensitivityKey, 0.73f)
@@ -479,7 +481,7 @@ private fun NewMiniPlayer(
                     Spacer(modifier = Modifier.width(12.dp))
 
                     // Cast indicator
-                    if (isCasting || isDlnaCasting) {
+                    if (isCasting || isDlnaCasting || isAlexaCasting || isSpotifyConnected) {
                         Icon(
                             painter = painterResource(R.drawable.cast_connected),
                             contentDescription = "Casting",
@@ -538,7 +540,13 @@ private fun NewMiniPlayerPlayButton(
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val castIsPlaying by castHandler?.castIsPlaying?.collectAsState() ?: remember { mutableStateOf(false) }
     val dlnaIsPlaying by dlnaHandler?.castIsPlaying?.collectAsState() ?: remember { mutableStateOf(false) }
+    val isAlexaCasting by com.metrolist.music.playback.AlexaCastManager.isCasting.collectAsStateWithLifecycle()
+    val alexaIsPlaying by com.metrolist.music.playback.AlexaCastManager.isRemotePlaying.collectAsStateWithLifecycle()
+    val isSpotifyConnected by com.metrolist.music.playback.SpotifyConnectManager.isConnected.collectAsStateWithLifecycle()
+    val spotifyIsPlaying by com.metrolist.music.playback.SpotifyConnectManager.isRemotePlaying.collectAsStateWithLifecycle()
     val effectiveIsPlaying = when {
+        isAlexaCasting -> alexaIsPlaying
+        isSpotifyConnected -> spotifyIsPlaying
         isDlnaCasting -> dlnaIsPlaying
         isCasting -> castIsPlaying
         else -> isPlaying
@@ -600,7 +608,9 @@ private fun NewMiniPlayerPlayButton(
                             playerConnection.toggleMute()
                             return@clickable
                         }
-                        if (isDlnaCasting) {
+                        if (isAlexaCasting || isSpotifyConnected) {
+                            playerConnection.togglePlayPause()
+                        } else if (isDlnaCasting) {
                             if (dlnaIsPlaying) dlnaHandler?.pause() else dlnaHandler?.play()
                         } else if (isCasting) {
                             if (castIsPlaying) castHandler?.pause() else castHandler?.play()
@@ -723,7 +733,7 @@ private fun LegacyMiniPlayer(
     onClick: () -> Unit = {},
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
-    val pureBlack by rememberPreference(PureBlackMiniPlayerKey, defaultValue = false)
+    val pureBlack by rememberPreference(PureBlackMiniPlayerKey, defaultValue = true)
 
     val playbackState by playerConnection.playbackState.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
@@ -749,6 +759,8 @@ private fun LegacyMiniPlayer(
             }
         }
     val isDlnaCasting by dlnaHandler?.isCasting?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
+    val isAlexaCasting by com.metrolist.music.playback.AlexaCastManager.isCasting.collectAsStateWithLifecycle()
+    val isSpotifyConnected by com.metrolist.music.playback.SpotifyConnectManager.isConnected.collectAsStateWithLifecycle()
 
     val swipeSensitivity by rememberPreference(SwipeSensitivityKey, 0.73f)
     val swipeThumbnailPref by rememberPreference(SwipeThumbnailKey, true)
@@ -955,7 +967,13 @@ private fun LegacyPlayPauseButton(
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val castIsPlaying by castHandler?.castIsPlaying?.collectAsState() ?: remember { mutableStateOf(false) }
     val dlnaIsPlaying by dlnaHandler?.castIsPlaying?.collectAsState() ?: remember { mutableStateOf(false) }
+    val isAlexaCasting by com.metrolist.music.playback.AlexaCastManager.isCasting.collectAsStateWithLifecycle()
+    val alexaIsPlaying by com.metrolist.music.playback.AlexaCastManager.isRemotePlaying.collectAsStateWithLifecycle()
+    val isSpotifyConnected by com.metrolist.music.playback.SpotifyConnectManager.isConnected.collectAsStateWithLifecycle()
+    val spotifyIsPlaying by com.metrolist.music.playback.SpotifyConnectManager.isRemotePlaying.collectAsStateWithLifecycle()
     val effectiveIsPlaying = when {
+        isAlexaCasting -> alexaIsPlaying
+        isSpotifyConnected -> spotifyIsPlaying
         isDlnaCasting -> dlnaIsPlaying
         isCasting -> castIsPlaying
         else -> isPlaying
@@ -969,7 +987,9 @@ private fun LegacyPlayPauseButton(
                 playerConnection.toggleMute()
                 return@IconButton
             }
-            if (isDlnaCasting) {
+            if (isAlexaCasting || isSpotifyConnected) {
+                playerConnection.togglePlayPause()
+            } else if (isDlnaCasting) {
                 if (dlnaIsPlaying) dlnaHandler?.pause() else dlnaHandler?.play()
             } else if (isCasting) {
                 if (castIsPlaying) castHandler?.pause() else castHandler?.play()

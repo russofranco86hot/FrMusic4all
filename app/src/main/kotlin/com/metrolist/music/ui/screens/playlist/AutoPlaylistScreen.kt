@@ -505,8 +505,8 @@ fun AutoPlaylistScreen(
                 if (songs!!.isEmpty()) {
                     item(key = "empty_placeholder") {
                         EmptyPlaceholder(
-                            icon = R.drawable.music_note,
-                            text = stringResource(R.string.playlist_is_empty),
+                            icon = if (viewModel.playlist == "downloaded") R.drawable.offline else R.drawable.music_note,
+                            text = if (viewModel.playlist == "downloaded") "No tienes temas descargados aún.\nPuedes descargar cualquier canción tocando el botón de descarga en el reproductor." else stringResource(R.string.playlist_is_empty),
                         )
                     }
                 } else {

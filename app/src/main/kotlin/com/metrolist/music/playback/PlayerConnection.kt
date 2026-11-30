@@ -55,7 +55,7 @@ class PlayerConnection(
     context: Context,
     binder: MusicBinder,
     val database: MusicDatabase,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
 ) : Player.Listener {
     private companion object {
         private const val TAG = "PlayerConnection"
@@ -150,8 +150,32 @@ class PlayerConnection(
             isPlaying,
             service.castConnectionHandler?.isCasting ?: MutableStateFlow(false),
             service.castConnectionHandler?.castIsPlaying ?: MutableStateFlow(false),
-        ) { localPlaying, isCasting, castPlaying ->
-            if (isCasting) castPlaying else localPlaying
+            SpotifyConnectManager.isConnected,
+            SpotifyConnectManager.isRemotePlaying,
+        ) { localPlaying, isCasting, castPlaying, isSpotifyConnected, isSpotifyPlaying ->
+            Triple(
+                if (isCasting) castPlaying else localPlaying,
+                isSpotifyConnected to isSpotifyPlaying,
+                localPlaying,
+            )
+        }.combine(
+            combine(
+                AlexaCastManager.isCasting,
+                AlexaCastManager.isRemotePlaying,
+                service.dlnaCastHandler?.isCasting ?: MutableStateFlow(false),
+                service.dlnaCastHandler?.castIsPlaying ?: MutableStateFlow(false),
+            ) { isAlexaCasting, isAlexaPlaying, isDlnaCasting, isDlnaPlaying ->
+                Pair(isAlexaCasting to isAlexaPlaying, isDlnaCasting to isDlnaPlaying)
+            }
+        ) { base, extra ->
+            val (castOrLocal, spotifyPair, _) = base
+            val (alexaPair, dlnaPair) = extra
+            when {
+                alexaPair.first -> alexaPair.second
+                spotifyPair.first -> spotifyPair.second
+                dlnaPair.first -> dlnaPair.second
+                else -> castOrLocal
+            }
         }.stateIn(
             scope,
             SharingStarted.Lazily,
@@ -238,6 +262,63 @@ class PlayerConnection(
         Timber.tag(TAG).d("Attached to new player instance: $newPlayer")
     }
 
+    @Volatile
+    private var lastForwardedRemoteMediaId: String? = null
+
+    @Volatile
+    private var lastForwardedRemoteTimestampMs: Long = 0L
+
+    private fun forwardMediaItemToRemoteCast(mediaItem: MediaItem?) {
+        val meta = mediaItem?.metadata ?: return
+        if (!isAnyRemoteCastActive()) return
+        val now = System.currentTimeMillis()
+        if (meta.id == lastForwardedRemoteMediaId && (now - lastForwardedRemoteTimestampMs) < 1200L) {
+            return
+        }
+        lastForwardedRemoteMediaId = meta.id
+        lastForwardedRemoteTimestampMs = now
+
+        player.playWhenReady = false
+        val streamUri = mediaItem.localConfiguration?.uri?.toString()
+        val isRadio = meta.id.startsWith("radio:")
+        when {
+            isRadio -> {
+                if (AlexaCastManager.isCasting.value || (SpotifyConnectManager.isConnected.value && AlexaCastManager.isLoggedIn.value)) {
+                    AlexaCastManager.castByEchoName(
+                        context = service.applicationContext,
+                        echoNameHint = AlexaCastManager.activeDevice.value?.name
+                            ?: SpotifyConnectManager.connectedDevice.value?.name
+                            ?: "",
+                        media = meta,
+                        streamUrl = streamUri,
+                        offsetMs = 0L,
+                        onLocalPause = { player.playWhenReady = false },
+                    )
+                }
+            }
+            SpotifyConnectManager.isConnected.value -> {
+                val activeDev = SpotifyConnectManager.connectedDevice.value
+                if (activeDev != null) {
+                    SpotifyConnectManager.connectToDevice(
+                        device = activeDev,
+                        currentMedia = meta,
+                        onLocalPause = { player.playWhenReady = false },
+                    )
+                }
+            }
+            AlexaCastManager.isCasting.value -> {
+                AlexaCastManager.castByEchoName(
+                    context = service.applicationContext,
+                    echoNameHint = AlexaCastManager.activeDevice.value?.name ?: "",
+                    media = meta,
+                    streamUrl = streamUri,
+                    offsetMs = 0L,
+                    onLocalPause = { player.playWhenReady = false },
+                )
+            }
+        }
+    }
+
     fun playQueue(queue: Queue) {
         // Block if Listen Together guest (unless internal sync)
         if (!allowInternalSync && shouldBlockPlaybackChanges?.invoke() == true) {
@@ -249,6 +330,15 @@ class PlayerConnection(
         }
         try {
             service.playQueue(queue)
+            if (isAnyRemoteCastActive()) {
+                scope.launch {
+                    kotlinx.coroutines.delay(250)
+                    val currentItem = getPlayerOrNull()?.currentMediaItem
+                    if (currentItem != null) {
+                        forwardMediaItemToRemoteCast(currentItem)
+                    }
+                }
+            }
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error in playQueue")
             throw e
@@ -340,21 +430,74 @@ class PlayerConnection(
         }
     }
 
+    private fun isAnyRemoteCastActive(): Boolean {
+        val currentMeta = mediaMetadata.value ?: getPlayerOrNull()?.currentMetadata
+        val isRadio = currentMeta?.id?.startsWith("radio:") == true ||
+            currentMeta?.id?.startsWith("tv:") == true
+        return service.castConnectionHandler?.isCasting?.value == true ||
+            AlexaCastManager.isCasting.value ||
+            (!isRadio && SpotifyConnectManager.isConnected.value) ||
+            service.dlnaCastHandler?.isCasting?.value == true
+    }
+
     /**
-     * Toggle play/pause - handles Cast when active
+     * Toggle play/pause - handles Cast / Echo / DLNA when active
      */
     fun togglePlayPause() {
         if (!allowInternalSync && shouldBlockPlaybackChanges?.invoke() == true) return
         try {
             val castHandler = service.castConnectionHandler
-            if (castHandler?.isCasting?.value == true) {
-                if (castHandler.castIsPlaying.value) {
-                    castHandler.pause()
-                } else {
-                    castHandler.play()
+            val dlnaHandler = service.dlnaCastHandler
+            val currentMeta = mediaMetadata.value ?: player.currentMetadata
+            val isRadio = currentMeta?.id?.startsWith("radio:") == true
+
+            when {
+                castHandler?.isCasting?.value == true -> {
+                    player.playWhenReady = false
+                    if (castHandler.castIsPlaying.value) {
+                        castHandler.pause()
+                    } else {
+                        castHandler.play()
+                    }
                 }
-            } else {
-                player.togglePlayPause()
+                AlexaCastManager.isCasting.value -> {
+                    player.playWhenReady = false
+                    AlexaCastManager.togglePlayPause(service.applicationContext)
+                }
+                SpotifyConnectManager.isConnected.value -> {
+                    if (isRadio) {
+                        // Never resume Spotify when a Radio station is active; pause Spotify on Echo
+                        val echoName = SpotifyConnectManager.connectedDevice.value?.name ?: ""
+                        SpotifyConnectManager.disconnect()
+                        if (AlexaCastManager.isLoggedIn.value && AlexaCastManager.echoDevices.value.isNotEmpty()) {
+                            val streamUri = player.currentMediaItem?.localConfiguration?.uri?.toString()
+                            AlexaCastManager.castByEchoName(
+                                context = service.applicationContext,
+                                echoNameHint = echoName,
+                                media = currentMeta,
+                                streamUrl = streamUri,
+                                offsetMs = 0L,
+                                onLocalPause = { player.playWhenReady = false },
+                            )
+                        } else {
+                            player.togglePlayPause()
+                        }
+                    } else {
+                        player.playWhenReady = false
+                        SpotifyConnectManager.togglePlayPause()
+                    }
+                }
+                dlnaHandler?.isCasting?.value == true -> {
+                    player.playWhenReady = false
+                    if (dlnaHandler.castIsPlaying.value) {
+                        dlnaHandler.pause()
+                    } else {
+                        dlnaHandler.play()
+                    }
+                }
+                else -> {
+                    player.togglePlayPause()
+                }
             }
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error in togglePlayPause")
@@ -362,18 +505,59 @@ class PlayerConnection(
     }
 
     /**
-     * Start playback - handles Cast when active
+     * Start playback - handles Cast / Echo / DLNA when active
      */
     fun play() {
         try {
             val castHandler = service.castConnectionHandler
-            if (castHandler?.isCasting?.value == true) {
-                castHandler.play()
-            } else {
-                if (player.playbackState == Player.STATE_IDLE) {
-                    player.prepare()
+            val dlnaHandler = service.dlnaCastHandler
+            val currentMeta = mediaMetadata.value ?: player.currentMetadata
+            val isRadio = currentMeta?.id?.startsWith("radio:") == true
+
+            when {
+                castHandler?.isCasting?.value == true -> {
+                    player.playWhenReady = false
+                    castHandler.play()
                 }
-                player.playWhenReady = true
+                AlexaCastManager.isCasting.value -> {
+                    player.playWhenReady = false
+                    AlexaCastManager.play(service.applicationContext)
+                }
+                SpotifyConnectManager.isConnected.value -> {
+                    if (isRadio) {
+                        val echoName = SpotifyConnectManager.connectedDevice.value?.name ?: ""
+                        SpotifyConnectManager.disconnect()
+                        if (AlexaCastManager.isLoggedIn.value && AlexaCastManager.echoDevices.value.isNotEmpty()) {
+                            val streamUri = player.currentMediaItem?.localConfiguration?.uri?.toString()
+                            AlexaCastManager.castByEchoName(
+                                context = service.applicationContext,
+                                echoNameHint = echoName,
+                                media = currentMeta,
+                                streamUrl = streamUri,
+                                offsetMs = 0L,
+                                onLocalPause = { player.playWhenReady = false },
+                            )
+                        } else {
+                            if (player.playbackState == Player.STATE_IDLE) {
+                                player.prepare()
+                            }
+                            player.playWhenReady = true
+                        }
+                    } else {
+                        player.playWhenReady = false
+                        SpotifyConnectManager.play()
+                    }
+                }
+                dlnaHandler?.isCasting?.value == true -> {
+                    player.playWhenReady = false
+                    dlnaHandler.play()
+                }
+                else -> {
+                    if (player.playbackState == Player.STATE_IDLE) {
+                        player.prepare()
+                    }
+                    player.playWhenReady = true
+                }
             }
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error in play")
@@ -381,15 +565,18 @@ class PlayerConnection(
     }
 
     /**
-     * Pause playback - handles Cast when active
+     * Pause playback - handles Cast / Echo / DLNA when active
      */
     fun pause() {
         try {
             val castHandler = service.castConnectionHandler
-            if (castHandler?.isCasting?.value == true) {
-                castHandler.pause()
-            } else {
-                player.playWhenReady = false
+            val dlnaHandler = service.dlnaCastHandler
+            player.playWhenReady = false
+            when {
+                castHandler?.isCasting?.value == true -> castHandler.pause()
+                AlexaCastManager.isCasting.value -> AlexaCastManager.pause(service.applicationContext)
+                SpotifyConnectManager.isConnected.value -> SpotifyConnectManager.pause()
+                dlnaHandler?.isCasting?.value == true -> dlnaHandler.pause()
             }
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error in pause")
@@ -420,11 +607,12 @@ class PlayerConnection(
                 castHandler.skipToNext()
                 return
             }
+            val remoteActive = isAnyRemoteCastActive()
             player.seekToNext()
             if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
                 player.prepare()
             }
-            player.playWhenReady = true
+            player.playWhenReady = !remoteActive
             onSkipNext?.invoke()
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error in seekToNext")
@@ -441,6 +629,7 @@ class PlayerConnection(
                 castHandler.skipToPrevious()
                 return
             }
+            val remoteActive = isAnyRemoteCastActive()
 
             // Logic to mimic standard seekToPrevious behavior but with explicit callbacks
             // If we are more than 3 seconds in, just restart the song
@@ -449,7 +638,7 @@ class PlayerConnection(
                 if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
                     player.prepare()
                 }
-                player.playWhenReady = true
+                player.playWhenReady = !remoteActive
                 onRestartSong?.invoke()
             } else {
                 // Otherwise go to previous media item
@@ -457,7 +646,7 @@ class PlayerConnection(
                 if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
                     player.prepare()
                 }
-                player.playWhenReady = true
+                player.playWhenReady = !remoteActive
                 onSkipPrevious?.invoke()
             }
         } catch (e: Exception) {
@@ -600,6 +789,12 @@ class PlayerConnection(
         newPlayWhenReady: Boolean,
         reason: Int,
     ) {
+        if (newPlayWhenReady && isAnyRemoteCastActive()) {
+            // Prevent local phone speaker from playing simultaneously while casting to an Echo / remote speaker
+            player.playWhenReady = false
+            playWhenReady.value = false
+            return
+        }
         val wasPlaying = playWhenReady.value
         playWhenReady.value = newPlayWhenReady
 
@@ -613,10 +808,15 @@ class PlayerConnection(
         mediaItem: MediaItem?,
         reason: Int,
     ) {
-        mediaMetadata.value = mediaItem?.metadata
+        val meta = mediaItem?.metadata
+        mediaMetadata.value = meta
         currentMediaItemIndex.value = player.currentMediaItemIndex
         currentWindowIndex.value = player.getCurrentQueueIndex()
         updateCanSkipPreviousAndNext()
+
+        if (meta != null && isAnyRemoteCastActive()) {
+            forwardMediaItemToRemoteCast(mediaItem)
+        }
     }
 
     override fun onTimelineChanged(

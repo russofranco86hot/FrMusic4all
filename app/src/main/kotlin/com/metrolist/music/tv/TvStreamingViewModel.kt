@@ -119,6 +119,39 @@ class TvStreamingViewModel @Inject constructor(
         }
     }
 
+    fun importM3uContent(content: String, onComplete: (Int) -> Unit) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val count = repository.importM3uPlaylist(content)
+                onComplete(count)
+            } catch (e: Exception) {
+                Timber.e(e, "Error importing M3U content")
+                _errorMessage.value = "Error al importar lista M3U: ${e.message}"
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    fun importM3uUrl(url: String, onComplete: (Int) -> Unit) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val count = repository.importM3uFromUrl(url.trim())
+                if (count == 0) {
+                    _errorMessage.value = "No se pudieron obtener canales de la URL M3U"
+                }
+                onComplete(count)
+            } catch (e: Exception) {
+                Timber.e(e, "Error importing M3U from URL")
+                _errorMessage.value = "Error al descargar lista M3U: ${e.message}"
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
     fun removeCustomChannel(channelId: String) {
         viewModelScope.launch {
             repository.removeCustomChannel(channelId)

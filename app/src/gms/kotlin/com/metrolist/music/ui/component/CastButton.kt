@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.R
 import com.metrolist.music.constants.EnableGoogleCastKey
+import com.metrolist.music.playback.AlexaCastManager
 import com.metrolist.music.playback.SpotifyConnectManager
 import com.metrolist.music.utils.rememberPreference
 
@@ -30,11 +31,12 @@ fun CastButton(
     val playerConnection = LocalPlayerConnection.current
     val castHandler = playerConnection?.service?.castConnectionHandler
     val isGoogleCasting by castHandler?.isCasting?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
+    val isAlexaCasting by AlexaCastManager.isCasting.collectAsStateWithLifecycle()
     val isSpotifyConnected by SpotifyConnectManager.isConnected.collectAsStateWithLifecycle()
     val dlnaHandler = playerConnection?.service?.dlnaCastHandler
     val isDlnaCasting by dlnaHandler?.isCasting?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
 
-    val isAnyCasting = isGoogleCasting || isSpotifyConnected || isDlnaCasting
+    val isAnyCasting = isGoogleCasting || isAlexaCasting || isSpotifyConnected || isDlnaCasting
     val (enabled) = rememberPreference(EnableGoogleCastKey, defaultValue = true)
     var showPicker by remember { mutableStateOf(false) }
 

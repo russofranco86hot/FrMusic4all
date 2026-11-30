@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.zIndex
 import com.metrolist.music.ui.component.WatchTabIndicator
-import com.metrolist.music.ui.screens.library.LibraryScreen
 import com.metrolist.music.ui.screens.radio.RadioScreen
 import com.metrolist.music.ui.screens.tv.TvStreamingScreen
 import kotlinx.coroutines.launch
@@ -43,10 +42,14 @@ fun WatchMainPager(
             beyondViewportPageCount = 1,
         ) { page ->
             when (page) {
-                0 -> HomeScreen(snackbarHostState = snackbarHostState)
+                0 -> WatchHomeScreen(onNavigateToPage = { targetPage ->
+                    coroutineScope.launch {
+                        pagerState.animateScrollToPage(targetPage)
+                    }
+                })
                 1 -> TvStreamingScreen()
                 2 -> RadioScreen()
-                3 -> LibraryScreen()
+                3 -> WatchLibraryScreen()
             }
         }
 

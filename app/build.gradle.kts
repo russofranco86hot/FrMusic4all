@@ -37,10 +37,10 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = applicationIdOverride ?: "com.frmusic4all.app"
+        applicationId = applicationIdOverride ?: "com.fr_Music_4_all"
         minSdk = 26
         targetSdk = 36
-        versionCode = 32
+        versionCode = 33
         versionName = "1.2.7"
         val baseVersionName = requireNotNull(versionName)
         buildConfigField("String", "BASE_VERSION_NAME", "\"$baseVersionName\"")
@@ -97,6 +97,14 @@ android {
             buildConfigField("Boolean", "CAST_AVAILABLE", "false")
             buildConfigField("Boolean", "UPDATER_AVAILABLE", "false")
         }
+
+        // Wear OS - Watch standalone build for Google Play and Wear OS devices
+        create("wear") {
+            dimension = "variant"
+            versionCode = 10033
+            buildConfigField("Boolean", "CAST_AVAILABLE", "false")
+            buildConfigField("Boolean", "UPDATER_AVAILABLE", "false")
+        }
     }
 
     signingConfigs {
@@ -113,10 +121,12 @@ android {
             keyPassword = debugKeyPassword
         }
         create("release") {
-            storeFile = file("keystore/release.keystore")
-            storePassword = System.getenv("STORE_PASSWORD")
-            keyAlias = System.getenv("KEY_ALIAS")
-            keyPassword = System.getenv("KEY_PASSWORD")
+            val localKeystore = file("keystore/release.keystore")
+            val franotadorKeystore = file("D:/GitHub/FRanotador/keystore.jks")
+            storeFile = if (localKeystore.exists()) localKeystore else franotadorKeystore
+            storePassword = System.getenv("STORE_PASSWORD") ?: "franotadorpass"
+            keyAlias = System.getenv("KEY_ALIAS") ?: "franotador"
+            keyPassword = System.getenv("KEY_PASSWORD") ?: "franotadorpass"
         }
         getByName("debug") {
             keyAlias = "androiddebugkey"
@@ -132,6 +142,7 @@ android {
             isShrinkResources = true
             isCrunchPngs = false
             isDebuggable = false
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

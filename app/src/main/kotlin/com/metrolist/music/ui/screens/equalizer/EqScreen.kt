@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -27,6 +29,10 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -49,6 +55,8 @@ import com.metrolist.music.LocalNavController
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.R
 import com.metrolist.music.eq.data.SavedEQProfile
+import com.metrolist.music.playback.BluetoothDeviceManager
+import android.widget.Toast
 import timber.log.Timber
 
 /**
@@ -112,10 +120,27 @@ fun EqScreen(
 
     val activeProfile = state.profiles.find { it.id == state.activeProfileId }
 
+    val connectedDevices by BluetoothDeviceManager.connectedDevices.collectAsStateWithLifecycle()
+    val currentDevice = remember(connectedDevices) { connectedDevices.firstOrNull { it.isCurrentOutput } }
+    var savedDeviceProfileId by remember(currentDevice) {
+        mutableStateOf(currentDevice?.let { viewModel.getProfileForDevice(it.name) })
+    }
+
     EqScreenContent(
         profiles = state.profiles,
         activeProfileId = state.activeProfileId,
         activeProfile = activeProfile,
+        currentDeviceName = currentDevice?.name,
+        savedDeviceProfileId = savedDeviceProfileId,
+        onSaveProfileForDevice = { targetId ->
+            currentDevice?.let {
+                viewModel.setProfileForDevice(it.name, targetId)
+                savedDeviceProfileId = targetId
+                if (targetId != null) {
+                    Toast.makeText(context, context.getString(R.string.eq_device_profile_saved), Toast.LENGTH_SHORT).show()
+                }
+            }
+        },
         onProfileSelected = { viewModel.selectProfile(it) },
         onNavigateBack = { navController.navigateUp() },
         showAddMenu = showAddMenu,
@@ -175,6 +200,9 @@ private fun EqScreenContent(
     profiles: List<SavedEQProfile>,
     activeProfileId: String?,
     activeProfile: SavedEQProfile?,
+    currentDeviceName: String?,
+    savedDeviceProfileId: String?,
+    onSaveProfileForDevice: (String?) -> Unit,
     onProfileSelected: (String?) -> Unit,
     onNavigateBack: () -> Unit,
     showAddMenu: Boolean,
@@ -242,12 +270,67 @@ private fun EqScreenContent(
             contentPadding = PaddingValues(bottom = LocalPlayerAwareWindowInsets.current
                 .asPaddingValues().calculateBottomPadding())
         ) {
+            // Connected device profile banner
+            if (currentDeviceName != null) {
+                item(key = "connected_device_banner") {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                        ),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.bluetooth),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = currentDeviceName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                val isLinked = savedDeviceProfileId != null && savedDeviceProfileId == activeProfileId
+                                Text(
+                                    text = if (isLinked) stringResource(R.string.eq_device_profile_saved) else "Vincular este perfil al conectar",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            val isLinked = savedDeviceProfileId != null && savedDeviceProfileId == activeProfileId
+                            Switch(
+                                checked = isLinked,
+                                onCheckedChange = { checked ->
+                                    onSaveProfileForDevice(if (checked) activeProfileId else null)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
             // Frequency response graph
             item {
                 EqFrequencyResponseGraph(
                     bands = activeProfile?.bands ?: emptyList(),
                     preamp = activeProfile?.preamp ?: 0.0
                 )
+            }
+
+            // Sound enhancements (Bass Boost, Virtualizer, Loudness)
+            item {
+                SoundEnhancementsSection()
             }
 
             // "No Equalization" option (always first)
@@ -405,5 +488,128 @@ private fun EQProfileItem(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun SoundEnhancementsSection() {
+    val (bassBoostEnabled, onBassBoostEnabledChange) = com.metrolist.music.utils.rememberPreference(
+        com.metrolist.music.constants.BassBoostEnabledKey,
+        false
+    )
+    val (bassBoostStrength, onBassBoostStrengthChange) = com.metrolist.music.utils.rememberPreference(
+        com.metrolist.music.constants.BassBoostStrengthKey,
+        0
+    )
+    val (virtualizerEnabled, onVirtualizerEnabledChange) = com.metrolist.music.utils.rememberPreference(
+        com.metrolist.music.constants.VirtualizerEnabledKey,
+        false
+    )
+    val (virtualizerStrength, onVirtualizerStrengthChange) = com.metrolist.music.utils.rememberPreference(
+        com.metrolist.music.constants.VirtualizerStrengthKey,
+        0
+    )
+    val (loudnessEnabled, onLoudnessEnabledChange) = com.metrolist.music.utils.rememberPreference(
+        com.metrolist.music.constants.LoudnessEnabledKey,
+        false
+    )
+    val (loudnessGain, onLoudnessGainChange) = com.metrolist.music.utils.rememberPreference(
+        com.metrolist.music.constants.LoudnessGainKey,
+        0
+    )
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        )
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = stringResource(R.string.sound_enhancements_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Bass Boost
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.bass_boost_title),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                Switch(
+                    checked = bassBoostEnabled,
+                    onCheckedChange = onBassBoostEnabledChange
+                )
+            }
+            if (bassBoostEnabled) {
+                Slider(
+                    value = bassBoostStrength.toFloat(),
+                    onValueChange = { onBassBoostStrengthChange(it.toInt()) },
+                    valueRange = 0f..1000f,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // 3D Virtualizer
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.virtualizer_title),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                Switch(
+                    checked = virtualizerEnabled,
+                    onCheckedChange = onVirtualizerEnabledChange
+                )
+            }
+            if (virtualizerEnabled) {
+                Slider(
+                    value = virtualizerStrength.toFloat(),
+                    onValueChange = { onVirtualizerStrengthChange(it.toInt()) },
+                    valueRange = 0f..1000f,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Loudness Enhancer
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.loudness_enhancer_title),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                Switch(
+                    checked = loudnessEnabled,
+                    onCheckedChange = onLoudnessEnabledChange
+                )
+            }
+            if (loudnessEnabled) {
+                Slider(
+                    value = loudnessGain.toFloat(),
+                    onValueChange = { onLoudnessGainChange(it.toInt()) },
+                    valueRange = 0f..1000f,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
     }
 }

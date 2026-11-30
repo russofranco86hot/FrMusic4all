@@ -29,9 +29,11 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.metrolist.innertube.YouTube
 import com.metrolist.innertube.models.PlaylistItem
 import com.metrolist.innertube.models.SongItem
+import com.metrolist.innertube.models.WatchEndpoint
 import com.metrolist.innertube.models.filterExplicit
 import com.metrolist.innertube.models.filterVideoSongs
 import com.metrolist.innertube.utils.completed
+import java.time.LocalDateTime
 import com.metrolist.music.R
 import com.metrolist.spotify.Spotify
 import com.metrolist.spotify.SpotifyMapper
@@ -80,6 +82,8 @@ import com.metrolist.music.radio.RadioBrowserClient
 import com.metrolist.music.radio.RadioFavoritesManager
 import com.metrolist.music.radio.RadioRecordingManager
 import com.metrolist.music.tv.TvChannelsRepository
+import com.metrolist.music.tv.TvCategory
+import com.metrolist.music.tv.TvChannel
 import java.io.File
 import com.metrolist.music.ui.screens.settings.AndroidAutoSection
 import com.metrolist.music.ui.screens.settings.deserializeSections
@@ -123,6 +127,7 @@ constructor(
             connectionResult.availableSessionCommands
                 .buildUpon()
                 .add(MediaSessionConstants.CommandToggleLike)
+                .add(MediaSessionConstants.CommandStopApp)
                 .add(MediaSessionConstants.CommandToggleStartRadio)
                 .add(MediaSessionConstants.CommandToggleLibrary)
                 .add(MediaSessionConstants.CommandToggleShuffle)
@@ -148,6 +153,9 @@ constructor(
 
             MediaSessionConstants.ACTION_TOGGLE_REPEAT_MODE -> session.player.toggleRepeatMode()
             MediaSessionConstants.ACTION_ADD_TO_TARGET_PLAYLIST -> addToTargetPlaylist()
+            MediaSessionConstants.ACTION_STOP_APP -> {
+                service.stopPlaybackAndDismissNotification()
+            }
         }
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
     }
@@ -233,6 +241,13 @@ constructor(
                             .ifEmpty { listOf(AndroidAutoSection.LIKED to true) }
                             .map { (section, _) ->
                                 when (section) {
+                                    AndroidAutoSection.HOME -> browsableMediaItem(
+                                        MusicService.HOME,
+                                        context.getString(R.string.home),
+                                        null,
+                                        drawableUri(R.drawable.home_filled),
+                                        MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
+                                    )
                                     AndroidAutoSection.RADIO -> browsableMediaItem(
                                         MusicService.RADIO,
                                         context.getString(R.string.radio),
@@ -246,6 +261,13 @@ constructor(
                                         null,
                                         drawableUri(R.drawable.ic_tv),
                                         MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
+                                    )
+                                    AndroidAutoSection.DOWNLOADED -> browsableMediaItem(
+                                        MusicService.DOWNLOADED,
+                                        context.getString(R.string.downloaded_songs),
+                                        null,
+                                        drawableUri(R.drawable.offline),
+                                        MediaMetadata.MEDIA_TYPE_PLAYLIST,
                                     )
                                     AndroidAutoSection.LOCAL -> browsableMediaItem(
                                         MusicService.LOCAL,
@@ -307,6 +329,47 @@ constructor(
                             }
                     }
 
+
+                    MusicService.HOME -> {
+                        val likedCount = database.likedSongsCount().first()
+                        listOf(
+                            browsableMediaItem(
+                                "${MusicService.HOME}/recently_played",
+                                context.getString(R.string.recently_played),
+                                null,
+                                drawableUri(R.drawable.history),
+                                MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
+                            ),
+                            browsableMediaItem(
+                                "${MusicService.HOME}/quick_picks",
+                                context.getString(R.string.quick_picks),
+                                null,
+                                drawableUri(R.drawable.music_note),
+                                MediaMetadata.MEDIA_TYPE_PLAYLIST,
+                            ),
+                            browsableMediaItem(
+                                "${MusicService.HOME}/liked",
+                                context.getString(R.string.liked_songs),
+                                context.resources.getQuantityString(R.plurals.n_song, likedCount, likedCount),
+                                drawableUri(R.drawable.favorite),
+                                MediaMetadata.MEDIA_TYPE_PLAYLIST,
+                            ),
+                            browsableMediaItem(
+                                "${MusicService.HOME}/similar",
+                                context.getString(R.string.similar_content),
+                                null,
+                                drawableUri(R.drawable.radio),
+                                MediaMetadata.MEDIA_TYPE_PLAYLIST,
+                            ),
+                            browsableMediaItem(
+                                "${MusicService.HOME}/tv",
+                                context.getString(R.string.tv_streaming),
+                                null,
+                                drawableUri(R.drawable.ic_tv),
+                                MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
+                            ),
+                        )
+                    }
 
                     MusicService.SONG -> database.songsByCreateDateAsc().first()
                         .map { it.toMediaItem(parentId) }
@@ -387,6 +450,13 @@ constructor(
                                 MediaMetadata.MEDIA_TYPE_FOLDER_RADIO_STATIONS,
                             ),
                             browsableMediaItem(
+                                "${MusicService.RADIO}/stations_az",
+                                "Radios (A-Z)",
+                                null,
+                                drawableUri(R.drawable.arrow_upward),
+                                MediaMetadata.MEDIA_TYPE_FOLDER_RADIO_STATIONS,
+                            ),
+                            browsableMediaItem(
                                 "${MusicService.RADIO}/top",
                                 context.getString(R.string.radio_top_stations),
                                 null,
@@ -395,9 +465,16 @@ constructor(
                             ),
                             browsableMediaItem(
                                 "${MusicService.RADIO}/countries",
-                                context.getString(R.string.radio_countries),
+                                "Países (A-Z)",
                                 null,
                                 drawableUri(R.drawable.language),
+                                MediaMetadata.MEDIA_TYPE_FOLDER_RADIO_STATIONS,
+                            ),
+                            browsableMediaItem(
+                                "${MusicService.RADIO}/countries_top",
+                                "Países (Más escuchadas)",
+                                null,
+                                drawableUri(R.drawable.trending_up),
                                 MediaMetadata.MEDIA_TYPE_FOLDER_RADIO_STATIONS,
                             ),
                             browsableMediaItem(
@@ -418,21 +495,56 @@ constructor(
 
                     MusicService.TV -> {
                         val repo = TvChannelsRepository(context)
-                        repo.getDefaultChannels().map { channel ->
-                            MediaItem.Builder()
-                                .setMediaId("${MusicService.TV}/${channel.id}")
-                                .setMediaMetadata(
-                                    MediaMetadata.Builder()
-                                        .setTitle(channel.name)
-                                        .setSubtitle(channel.description)
-                                        .setArtworkUri(channel.logoUrl.toUri())
-                                        .setIsPlayable(true)
-                                        .setIsBrowsable(false)
-                                        .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
-                                        .build()
+                        val allChannels = repo.getAllChannels()
+                        val customChannels = repo.customChannels.value
+                        val folders = mutableListOf<MediaItem>()
+                        if (customChannels.isNotEmpty()) {
+                            folders.add(
+                                browsableMediaItem(
+                                    "${MusicService.TV}/iptv",
+                                    "🌐 Canales IPTV / M3U (${customChannels.size})",
+                                    null,
+                                    drawableUri(R.drawable.ic_tv),
+                                    MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
                                 )
-                                .build()
+                            )
                         }
+                        folders.add(
+                            browsableMediaItem(
+                                "${MusicService.TV}/music",
+                                "🎵 Música y Recitales TV",
+                                null,
+                                drawableUri(R.drawable.music_note),
+                                MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
+                            )
+                        )
+                        folders.add(
+                            browsableMediaItem(
+                                "${MusicService.TV}/news",
+                                "📡 Noticias & En Vivo",
+                                null,
+                                drawableUri(R.drawable.radio),
+                                MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
+                            )
+                        )
+                        folders.add(
+                            browsableMediaItem(
+                                "${MusicService.TV}/all",
+                                "📺 Todos los Canales (${allChannels.size})",
+                                null,
+                                drawableUri(R.drawable.ic_tv),
+                                MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
+                            )
+                        )
+                        val directItems = allChannels.take(15).map { channel ->
+                            channelToMediaItem(MusicService.TV, channel)
+                        }
+                        folders + directItems
+                    }
+
+                    MusicService.DOWNLOADED -> {
+                        database.downloadedSongsByCreateDateAsc().first()
+                            .map { it.toMediaItem(MusicService.DOWNLOADED) }
                     }
 
                     MusicService.LOCAL -> {
@@ -452,6 +564,15 @@ constructor(
                                 }
                             }
 
+                            parentId == "${MusicService.RADIO}/stations_az" -> {
+                                val top = runCatching { RadioBrowserClient.getTopClicked(80) }.getOrDefault(RadioFavoritesManager.DEFAULT_STATIONS)
+                                top.sortedBy { it.name.lowercase() }.map { station ->
+                                    station.toMediaItem().buildUpon()
+                                        .setMediaId("${MusicService.RADIO}/${station.stationuuid}")
+                                        .build()
+                                }
+                            }
+
                             parentId == "${MusicService.RADIO}/top" -> {
                                 val top = runCatching { RadioBrowserClient.getTopClicked(50) }.getOrDefault(RadioFavoritesManager.DEFAULT_STATIONS)
                                 top.map { station ->
@@ -462,21 +583,48 @@ constructor(
                             }
 
                             parentId == "${MusicService.RADIO}/countries" -> {
-                                val popularCountries = listOf(
+                                val countries = listOf(
+                                    Pair("DE", "Alemania"),
+                                    Pair("AR", "Argentina"),
+                                    Pair("BR", "Brasil"),
+                                    Pair("CA", "Canadá"),
+                                    Pair("CL", "Chile"),
+                                    Pair("CO", "Colombia"),
+                                    Pair("ES", "España"),
+                                    Pair("US", "Estados Unidos"),
+                                    Pair("FR", "Francia"),
+                                    Pair("IT", "Italia"),
+                                    Pair("MX", "México"),
+                                    Pair("GB", "Reino Unido"),
+                                    Pair("UY", "Uruguay"),
+                                ).sortedBy { it.second }
+                                countries.map { (code, name) ->
+                                    browsableMediaItem(
+                                        "${MusicService.RADIO}/country/$code",
+                                        name,
+                                        null,
+                                        drawableUri(R.drawable.language),
+                                        MediaMetadata.MEDIA_TYPE_FOLDER_RADIO_STATIONS,
+                                    )
+                                }
+                            }
+
+                            parentId == "${MusicService.RADIO}/countries_top" -> {
+                                val topCountries = listOf(
                                     Pair("AR", "Argentina"),
                                     Pair("ES", "España"),
                                     Pair("MX", "México"),
                                     Pair("CO", "Colombia"),
                                     Pair("CL", "Chile"),
-                                    Pair("UY", "Uruguay"),
                                     Pair("US", "Estados Unidos"),
                                     Pair("BR", "Brasil"),
+                                    Pair("UY", "Uruguay"),
                                     Pair("GB", "Reino Unido"),
                                     Pair("IT", "Italia"),
                                     Pair("FR", "Francia"),
                                     Pair("DE", "Alemania"),
                                 )
-                                popularCountries.map { (code, name) ->
+                                topCountries.map { (code, name) ->
                                     browsableMediaItem(
                                         "${MusicService.RADIO}/country/$code",
                                         name,
@@ -489,7 +637,9 @@ constructor(
 
                             parentId.startsWith("${MusicService.RADIO}/country/") -> {
                                 val code = parentId.removePrefix("${MusicService.RADIO}/country/")
-                                val stations = runCatching { RadioBrowserClient.searchStations(countryCode = code, limit = 50) }.getOrDefault(emptyList())
+                                val stations = runCatching { RadioBrowserClient.searchStations(countryCode = code, limit = 60) }
+                                    .getOrDefault(emptyList())
+                                    .sortedBy { it.name.lowercase() }
                                 stations.map { station ->
                                     station.toMediaItem().buildUpon()
                                         .setMediaId("${MusicService.RADIO}/${station.stationuuid}")
@@ -514,6 +664,78 @@ constructor(
                                                 .build()
                                         )
                                         .build()
+                                }
+                            }
+
+                            parentId == "${MusicService.HOME}/recently_played" -> {
+                                val events = database.events().first()
+                                events.distinctBy { it.song.id }.take(50).map {
+                                    it.song.toMediaItem("${MusicService.HOME}/recently_played")
+                                }
+                            }
+
+                            parentId == "${MusicService.HOME}/quick_picks" -> {
+                                val picks = database.quickPicks().first()
+                                val songs = if (picks.isNotEmpty()) picks else database.mostPlayedSongs(fromTimeStamp = LocalDateTime.now().minusMonths(6), limit = 50).first()
+                                songs.take(50).map {
+                                    it.toMediaItem("${MusicService.HOME}/quick_picks")
+                                }
+                            }
+
+                            parentId == "${MusicService.HOME}/liked" -> {
+                                val liked = database.likedSongsByCreateDateAsc().first()
+                                liked.map {
+                                    it.toMediaItem("${MusicService.HOME}/liked")
+                                }
+                            }
+
+                            parentId == "${MusicService.HOME}/similar" -> {
+                                val recent = database.events().first().firstOrNull()?.song
+                                    ?: database.songsByCreateDateAsc().first().firstOrNull()
+                                if (recent != null) {
+                                    val nextResult = withContext(Dispatchers.IO) {
+                                        YouTube.next(WatchEndpoint(videoId = recent.id)).getOrNull()
+                                    }
+                                    val items = nextResult?.items.orEmpty().filter { it.id != recent.id }.map { it.toMediaItem() }
+                                    val all = (listOf(recent.toMediaItem()) + items).map {
+                                        it.buildUpon().setMediaId("${MusicService.HOME}/similar/${it.mediaId}").build()
+                                    }
+                                    all.take(30)
+                                } else emptyList()
+                            }
+
+                            parentId == "${MusicService.HOME}/tv" -> {
+                                val repo = TvChannelsRepository(context)
+                                repo.getAllChannels().map { channel ->
+                                    channelToMediaItem("${MusicService.HOME}/tv", channel)
+                                }
+                            }
+
+                            parentId == "${MusicService.TV}/iptv" -> {
+                                val repo = TvChannelsRepository(context)
+                                repo.customChannels.value.map { channel ->
+                                    channelToMediaItem("${MusicService.TV}/iptv", channel)
+                                }
+                            }
+
+                            parentId == "${MusicService.TV}/music" -> {
+                                val repo = TvChannelsRepository(context)
+                                repo.getAllChannels().filter { it.category == TvCategory.MUSIC }.map { channel ->
+                                    channelToMediaItem("${MusicService.TV}/music", channel)
+                                }
+                            }
+
+                            parentId == "${MusicService.TV}/news" -> {
+                                val repo = TvChannelsRepository(context)
+                                repo.getAllChannels().filter { it.category == TvCategory.NEWS }.map { channel ->
+                                    channelToMediaItem("${MusicService.TV}/news", channel)
+                                }
+                            }
+
+                            parentId == "${MusicService.TV}/all" -> {
+                                val repo = TvChannelsRepository(context)
+                                repo.getAllChannels().map { channel ->
+                                    channelToMediaItem("${MusicService.TV}/all", channel)
                                 }
                             }
                             parentId.startsWith("${MusicService.ARTIST}/") ->
@@ -905,6 +1127,54 @@ constructor(
                 } catch (e: Exception) {
                     reportException(e)
                 }
+
+                // Radio Stations matches
+                try {
+                    val favStations = RadioFavoritesManager(context).getFavorites()
+                    val matchingStations = favStations.filter { it.name.contains(query, ignoreCase = true) }
+                    matchingStations.forEach { station ->
+                        searchResults.add(
+                            MediaItem.Builder()
+                                .setMediaId("${MusicService.RADIO}/${station.stationuuid}")
+                                .setMediaMetadata(
+                                    MediaMetadata.Builder()
+                                        .setTitle(station.name)
+                                        .setSubtitle(context.getString(R.string.radio))
+                                        .setArtworkUri(station.favicon?.toUri())
+                                        .setIsPlayable(true)
+                                        .setIsBrowsable(false)
+                                        .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
+                                        .build()
+                                )
+                                .build()
+                        )
+                    }
+                } catch (_: Exception) {}
+
+                // TV Streaming Channels matches
+                try {
+                    val repo = TvChannelsRepository(context)
+                    val matchingChannels = repo.getAllChannels().filter {
+                        it.name.contains(query, ignoreCase = true) || (it.description?.contains(query, ignoreCase = true) == true)
+                    }
+                    matchingChannels.forEach { channel ->
+                        searchResults.add(
+                            MediaItem.Builder()
+                                .setMediaId("${MusicService.TV}/${channel.id}")
+                                .setMediaMetadata(
+                                    MediaMetadata.Builder()
+                                        .setTitle(channel.name)
+                                        .setSubtitle(channel.description ?: context.getString(R.string.tv_streaming))
+                                        .setArtworkUri(channel.logoUrl.toUri())
+                                        .setIsPlayable(true)
+                                        .setIsBrowsable(false)
+                                        .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
+                                        .build()
+                                )
+                                .build()
+                        )
+                    }
+                } catch (_: Exception) {}
                 
                 LibraryResult.ofItemList(searchResults, params)
                 
@@ -933,6 +1203,132 @@ constructor(
             } ?: return@future defaultResult
 
             when (path.firstOrNull()) {
+                MusicService.HOME -> {
+                    val subSection = path.getOrNull(1) ?: return@future defaultResult
+                    val songId = path.lastOrNull()
+                    when (subSection) {
+                        "recently_played" -> {
+                            val events = database.events().first()
+                            val distinctSongs = events.distinctBy { it.song.id }.map { it.song.toMediaItem() }
+                            val startIndex = if (songId != null) distinctSongs.indexOfFirst { it.mediaId == songId }.takeIf { it != -1 } ?: 0 else 0
+                            if (distinctSongs.isNotEmpty()) {
+                                withContext(Dispatchers.Main) {
+                                    service.adoptQueue(
+                                        ListQueue(
+                                            title = context.getString(R.string.recently_played),
+                                            items = distinctSongs,
+                                            startIndex = startIndex,
+                                        ),
+                                        title = context.getString(R.string.recently_played),
+                                    )
+                                }
+                                MediaItemsWithStartPosition(distinctSongs, startIndex, startPositionMs)
+                            } else defaultResult
+                        }
+                        "quick_picks" -> {
+                            val picks = database.quickPicks().first()
+                            val songs = if (picks.isNotEmpty()) picks else database.mostPlayedSongs(fromTimeStamp = LocalDateTime.now().minusMonths(6), limit = 50).first()
+                            val mediaItems = songs.map { it.toMediaItem() }
+                            val startIndex = if (songId != null) mediaItems.indexOfFirst { it.mediaId == songId }.takeIf { it != -1 } ?: 0 else 0
+                            if (mediaItems.isNotEmpty()) {
+                                withContext(Dispatchers.Main) {
+                                    service.adoptQueue(
+                                        ListQueue(
+                                            title = context.getString(R.string.quick_picks),
+                                            items = mediaItems,
+                                            startIndex = startIndex,
+                                        ),
+                                        title = context.getString(R.string.quick_picks),
+                                    )
+                                }
+                                MediaItemsWithStartPosition(mediaItems, startIndex, startPositionMs)
+                            } else defaultResult
+                        }
+                        "liked" -> {
+                            val liked = database.likedSongsByCreateDateAsc().first()
+                            val mediaItems = liked.map { it.toMediaItem() }
+                            val startIndex = if (songId != null) mediaItems.indexOfFirst { it.mediaId == songId }.takeIf { it != -1 } ?: 0 else 0
+                            if (mediaItems.isNotEmpty()) {
+                                withContext(Dispatchers.Main) {
+                                    service.adoptQueue(
+                                        ListQueue(
+                                            title = context.getString(R.string.liked_songs),
+                                            items = mediaItems,
+                                            startIndex = startIndex,
+                                        ),
+                                        title = context.getString(R.string.liked_songs),
+                                    )
+                                }
+                                MediaItemsWithStartPosition(mediaItems, startIndex, startPositionMs)
+                            } else defaultResult
+                        }
+                        "similar" -> {
+                            val recent = database.events().first().firstOrNull()?.song
+                                ?: database.songsByCreateDateAsc().first().firstOrNull()
+                            if (recent != null) {
+                                val nextResult = withContext(Dispatchers.IO) {
+                                    YouTube.next(WatchEndpoint(videoId = recent.id)).getOrNull()
+                                }
+                                val items = nextResult?.items.orEmpty().filter { it.id != recent.id }.map { it.toMediaItem() }
+                                val allItems = listOf(recent.toMediaItem()) + items
+                                val startIndex = if (songId != null) allItems.indexOfFirst { it.mediaId == songId }.takeIf { it != -1 } ?: 0 else 0
+                                withContext(Dispatchers.Main) {
+                                    service.adoptQueue(
+                                        ListQueue(
+                                            title = context.getString(R.string.similar_content),
+                                            items = allItems,
+                                            startIndex = startIndex,
+                                        ),
+                                        title = context.getString(R.string.similar_content),
+                                    )
+                                }
+                                MediaItemsWithStartPosition(allItems, startIndex, startPositionMs)
+                            } else defaultResult
+                        }
+                        "tv" -> {
+                            val channelId = path.lastOrNull() ?: return@future defaultResult
+                            val repo = TvChannelsRepository(context)
+                            val channel = repo.getAllChannels().find { it.id == channelId || it.id.endsWith(channelId) }
+                                ?: repo.getAllChannels().find { it.name.equals(channelId, ignoreCase = true) }
+                            if (channel != null) {
+                                val resolved = repo.resolveStreamUri(channel) ?: channel.directStreamUrl
+                                if (resolved != null) {
+                                    val streamUrl = if (resolved.startsWith("http")) resolved else "https://www.youtube.com/watch?v=$resolved"
+                                    val mediaId = if (resolved.startsWith("tv:")) resolved else "tv:$streamUrl"
+                                    val isHls = streamUrl.contains(".m3u8", ignoreCase = true) || streamUrl.contains("/hls/", ignoreCase = true)
+                                    val metadata = com.metrolist.music.models.MediaMetadata(
+                                        id = mediaId,
+                                        title = channel.name,
+                                        artists = listOf(com.metrolist.music.models.MediaMetadata.Artist(name = channel.category.displayName, id = null)),
+                                        duration = -1,
+                                        thumbnailUrl = channel.logoUrl,
+                                    )
+                                    val mediaItem = metadata.toMediaItem().buildUpon()
+                                        .setUri(streamUrl.toUri())
+                                        .apply {
+                                            if (isHls) setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+                                        }
+                                        .build()
+                                    withContext(Dispatchers.Main) {
+                                        service.adoptQueue(
+                                            ListQueue(
+                                                title = "TV: ${channel.name}",
+                                                items = listOf(mediaItem),
+                                            )
+                                        )
+                                    }
+                                    MediaItemsWithStartPosition(
+                                        listOf(mediaItem),
+                                        0,
+                                        C.TIME_UNSET
+                                    )
+                                } else defaultResult
+                            } else defaultResult
+                        }
+                        else -> defaultResult
+                    }
+                }
+
                 MusicService.SONG -> {
                     val songId = path.getOrNull(1) ?: return@future defaultResult
                     val allSongs = database.songsByCreateDateAsc().first()
@@ -1187,16 +1583,19 @@ constructor(
                     } else {
                         val stationId = subType
                         val favs = RadioFavoritesManager(context).getFavorites()
-                        var station = favs.find { it.stationuuid == stationId }
+                        var station = favs.find { it.stationuuid == stationId || it.name.equals(stationId, ignoreCase = true) }
                         if (station == null) {
-                            val top = runCatching { RadioBrowserClient.getTopClicked(50) }.getOrDefault(emptyList())
-                            station = top.find { it.stationuuid == stationId }
+                            val top = runCatching { RadioBrowserClient.getTopClicked(80) }.getOrDefault(emptyList())
+                            station = top.find { it.stationuuid == stationId || it.name.equals(stationId, ignoreCase = true) }
                         }
                         if (station == null) {
-                            station = RadioFavoritesManager.DEFAULT_STATIONS.find { it.stationuuid == stationId }
+                            station = RadioFavoritesManager.DEFAULT_STATIONS.find { it.stationuuid == stationId || it.name.equals(stationId, ignoreCase = true) }
                         }
                         if (station == null) {
                             station = runCatching { RadioBrowserClient.getStationByUuid(stationId) }.getOrNull()
+                        }
+                        if (station == null) {
+                            station = runCatching { RadioBrowserClient.searchStations(query = stationId, limit = 1).firstOrNull() }.getOrNull()
                         }
                         if (station != null) {
                             MediaItemsWithStartPosition(
@@ -1209,15 +1608,16 @@ constructor(
                 }
 
                 MusicService.TV -> {
-                    val channelId = path.getOrNull(1) ?: return@future defaultResult
+                    val channelId = path.lastOrNull() ?: return@future defaultResult
                     val repo = TvChannelsRepository(context)
-                    val channel = repo.getDefaultChannels().find { it.id == channelId }
-                        ?: repo.getDefaultChannels().find { it.name.equals(channelId, ignoreCase = true) }
+                    val channel = repo.getAllChannels().find { it.id == channelId || it.id.endsWith(channelId) }
+                        ?: repo.getAllChannels().find { it.name.equals(channelId, ignoreCase = true) }
                     if (channel != null) {
                         val resolved = repo.resolveStreamUri(channel) ?: channel.directStreamUrl
                         if (resolved != null) {
                             val streamUrl = if (resolved.startsWith("http")) resolved else "https://www.youtube.com/watch?v=$resolved"
-                            val mediaId = if (resolved.startsWith("tv:")) resolved else "tv:$resolved"
+                            val mediaId = if (resolved.startsWith("tv:")) resolved else "tv:$streamUrl"
+                            val isHls = streamUrl.contains(".m3u8", ignoreCase = true) || streamUrl.contains("/hls/", ignoreCase = true)
                             val metadata = com.metrolist.music.models.MediaMetadata(
                                 id = mediaId,
                                 title = channel.name,
@@ -1227,13 +1627,50 @@ constructor(
                             )
                             val mediaItem = metadata.toMediaItem().buildUpon()
                                 .setUri(streamUrl.toUri())
+                                .apply {
+                                    if (isHls) setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+                                }
                                 .build()
+                            withContext(Dispatchers.Main) {
+                                service.adoptQueue(
+                                    ListQueue(
+                                        title = "TV: ${channel.name}",
+                                        items = listOf(mediaItem),
+                                    )
+                                )
+                            }
                             MediaItemsWithStartPosition(
                                 listOf(mediaItem),
                                 0,
                                 C.TIME_UNSET
                             )
                         } else defaultResult
+                    } else defaultResult
+                }
+
+                MusicService.DOWNLOADED -> {
+                    val downloadedSongs = database.downloadedSongsByCreateDateAsc().first()
+                    val songId = path.getOrNull(1)
+                    val startIndex = if (songId != null) {
+                        downloadedSongs.indexOfFirst { it.id == songId }.takeIf { it != -1 } ?: 0
+                    } else 0
+                    val items = downloadedSongs.map { it.toMediaItem() }
+                    if (items.isNotEmpty()) {
+                        withContext(Dispatchers.Main) {
+                            service.adoptQueue(
+                                ListQueue(
+                                    title = context.getString(R.string.downloaded_songs),
+                                    items = items,
+                                    startIndex = startIndex,
+                                ),
+                                title = context.getString(R.string.downloaded_songs),
+                            )
+                        }
+                        MediaItemsWithStartPosition(
+                            items,
+                            startIndex,
+                            startPositionMs
+                        )
                     } else defaultResult
                 }
 
@@ -1282,6 +1719,21 @@ constructor(
                 .setMediaType(mediaType)
                 .build(),
         ).build()
+
+    private fun channelToMediaItem(prefix: String, channel: TvChannel): MediaItem =
+        MediaItem.Builder()
+            .setMediaId("$prefix/${channel.id}")
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(channel.name)
+                    .setSubtitle(channel.description.ifBlank { channel.category.displayName })
+                    .setArtworkUri(channel.logoUrl.takeIf { it.isNotBlank() }?.toUri())
+                    .setIsPlayable(true)
+                    .setIsBrowsable(false)
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
+                    .build()
+            )
+            .build()
 
     private fun Song.toMediaItem(path: String, isPlayable: Boolean = true, isBrowsable: Boolean = false): MediaItem {
         return MediaItem
@@ -1452,6 +1904,12 @@ constructor(
 
 internal fun isBrowsableMediaId(mediaId: String): Boolean =
     mediaId == MusicService.ROOT ||
+        mediaId == MusicService.HOME ||
+        mediaId == "${MusicService.HOME}/recently_played" ||
+        mediaId == "${MusicService.HOME}/quick_picks" ||
+        mediaId == "${MusicService.HOME}/liked" ||
+        mediaId == "${MusicService.HOME}/similar" ||
+        mediaId == "${MusicService.HOME}/tv" ||
         mediaId == MusicService.SONG ||
         mediaId == MusicService.ARTIST ||
         mediaId == MusicService.ALBUM ||
@@ -1459,7 +1917,13 @@ internal fun isBrowsableMediaId(mediaId: String): Boolean =
         mediaId == MusicService.YOUTUBE_PLAYLIST ||
         mediaId == MusicService.RADIO ||
         mediaId == MusicService.TV ||
+        mediaId == "${MusicService.TV}/iptv" ||
+        mediaId == "${MusicService.TV}/music" ||
+        mediaId == "${MusicService.TV}/news" ||
+        mediaId == "${MusicService.TV}/all" ||
+        mediaId == MusicService.DOWNLOADED ||
         mediaId == MusicService.LOCAL ||
+        mediaId.startsWith("${MusicService.RADIO}/") ||
         mediaId.startsWith("${MusicService.ARTIST}/") ||
         mediaId.startsWith("${MusicService.ALBUM}/") ||
         mediaId.startsWith("${MusicService.PLAYLIST}/") ||

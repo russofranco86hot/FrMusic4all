@@ -24,7 +24,9 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.audiofx.AudioEffect
+import com.metrolist.music.App
 import com.metrolist.music.playback.audio.LiveTranscriberAudioProcessor
+import com.metrolist.music.playback.audio.AudioVisualizerAndCaptureProcessor
 import com.metrolist.music.playback.audio.VolumeNormalizationAudioProcessor
 import com.metrolist.music.utils.safeDataStoreEdit
 import android.net.ConnectivityManager
@@ -66,6 +68,7 @@ import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR
 import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -101,6 +104,7 @@ import com.google.common.util.concurrent.MoreExecutors
 import com.metrolist.innertube.YouTube
 import com.metrolist.innertube.models.SongItem
 import com.metrolist.innertube.models.WatchEndpoint
+import com.metrolist.innertube.models.YouTubeClient
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.lastfm.LastFM
 import com.metrolist.music.MainActivity
@@ -169,6 +173,8 @@ import com.metrolist.music.constants.MediaSessionConstants.CommandToggleLike
 import com.metrolist.music.constants.MediaSessionConstants.CommandToggleRepeatMode
 import com.metrolist.music.constants.MediaSessionConstants.CommandToggleShuffle
 import com.metrolist.music.constants.MediaSessionConstants.CommandToggleStartRadio
+import com.metrolist.music.constants.MediaSessionConstants.CommandStopApp
+import com.metrolist.music.constants.SmartShuffleKey
 import com.metrolist.music.constants.PauseListenHistoryKey
 import com.metrolist.music.constants.PauseOnMute
 import com.metrolist.music.constants.SPONSORBLOCK_DEFAULT_CATEGORIES
@@ -711,21 +717,37 @@ class MusicService :
                     actionFactory: MediaNotification.ActionFactory,
                     onNotificationChangedCallback: MediaNotification.Provider.Callback,
                 ): MediaNotification {
+                    val isPlaying = (::player.isInitialized && player.isPlaying) ||
+                        AlexaCastManager.isRemotePlaying.value ||
+                        SpotifyConnectManager.isRemotePlaying.value
+
                     val trackingCallback =
                         MediaNotification.Provider.Callback { notification ->
+                            val isStillPlaying = (::player.isInitialized && player.isPlaying) ||
+                                AlexaCastManager.isRemotePlaying.value ||
+                                SpotifyConnectManager.isRemotePlaying.value
+                            if (!isStillPlaying) {
+                                notification.notification.flags =
+                                    notification.notification.flags and Notification.FLAG_ONGOING_EVENT.inv()
+                            }
                             latestMediaNotification = notification.notification
                             onNotificationChangedCallback.onNotificationChanged(notification)
                         }
 
-                    return defaultMediaNotificationProvider
+                    val mediaNotification = defaultMediaNotificationProvider
                         .createNotification(
                             mediaSession,
                             mediaButtonPreferences,
                             actionFactory,
                             trackingCallback,
-                        ).also { mediaNotification ->
-                            latestMediaNotification = mediaNotification.notification
-                        }
+                        )
+
+                    if (!isPlaying) {
+                        mediaNotification.notification.flags =
+                            mediaNotification.notification.flags and Notification.FLAG_ONGOING_EVENT.inv()
+                    }
+                    latestMediaNotification = mediaNotification.notification
+                    return mediaNotification
                 }
 
                 override fun handleCustomCommand(
@@ -741,9 +763,24 @@ class MusicService :
         player = createExoPlayer(prefs = startupPrefs!!)
         player.addListener(this@MusicService)
         sleepTimer =
-            SleepTimer(scope, player) { multiplier ->
-                sleepTimerVolumeMultiplier.value = multiplier
-            }
+            SleepTimer(
+                scope = scope,
+                player = player,
+                onVolumeMultiplierChanged = { multiplier ->
+                    sleepTimerVolumeMultiplier.value = multiplier
+                },
+                onCloseApp = {
+                    scope.launch(Dispatchers.Main) {
+                        try {
+                            App.closeAllActivities()
+                            stopForeground(STOP_FOREGROUND_REMOVE)
+                            stopSelf()
+                        } catch (t: Throwable) {
+                            Timber.tag(TAG).e(t, "Failed to close app on sleep timer finish")
+                        }
+                    }
+                }
+            )
         player.addListener(sleepTimer!!)
 
         playerInitialized.value = true
@@ -823,6 +860,38 @@ class MusicService :
 
         initializeCast()
         initializeDlnaCast()
+
+        BluetoothDeviceManager.onCurrentOutputChanged = { device ->
+            scope.launch(Dispatchers.IO) {
+                try {
+                    val eqRepo = com.metrolist.music.eq.data.EQProfileRepository(this@MusicService)
+                    val savedProfileId = eqRepo.getProfileForDevice(device.name)
+                    if (savedProfileId != null) {
+                        eqRepo.setActiveProfile(savedProfileId)
+                        val profile = eqRepo.profiles.value.find { it.id == savedProfileId }
+                        if (profile != null) {
+                            if (::equalizerService.isInitialized) {
+                                equalizerService.applyProfile(profile)
+                                Timber.tag("MusicService").d("Auto-applied EQ profile $savedProfileId for device ${device.name}")
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    Timber.tag("MusicService").w(e, "Failed to auto-apply EQ profile for ${device.name}")
+                }
+            }
+        }
+
+        scope.launch(Dispatchers.IO) {
+            dataStore.data.collect { prefs ->
+                com.metrolist.music.eq.audio.SoundEnhancer.isBassBoostEnabled = prefs[com.metrolist.music.constants.BassBoostEnabledKey] ?: false
+                com.metrolist.music.eq.audio.SoundEnhancer.bassBoostStrength = (prefs[com.metrolist.music.constants.BassBoostStrengthKey] ?: 0).toShort()
+                com.metrolist.music.eq.audio.SoundEnhancer.isVirtualizerEnabled = prefs[com.metrolist.music.constants.VirtualizerEnabledKey] ?: false
+                com.metrolist.music.eq.audio.SoundEnhancer.virtualizerStrength = (prefs[com.metrolist.music.constants.VirtualizerStrengthKey] ?: 0).toShort()
+                com.metrolist.music.eq.audio.SoundEnhancer.isLoudnessEnabled = prefs[com.metrolist.music.constants.LoudnessEnabledKey] ?: false
+                com.metrolist.music.eq.audio.SoundEnhancer.loudnessGainMb = prefs[com.metrolist.music.constants.LoudnessGainKey] ?: 0
+            }
+        }
 
         dataStore.data
             .map { it[com.metrolist.music.constants.EnableDlnaCastKey] ?: true }
@@ -912,8 +981,7 @@ class MusicService :
                     withContext(Dispatchers.IO) {
                         try {
                             playerCache.removeResource(mediaId)
-                            downloadCache.removeResource(mediaId)
-                            Timber.tag(TAG).d("Cleared player and download cache for $mediaId")
+                            Timber.tag(TAG).d("Cleared player cache for $mediaId")
                         } catch (e: Exception) {
                             Timber.tag(TAG).e(e, "Failed to clear cache for $mediaId")
                         }
@@ -981,7 +1049,6 @@ class MusicService :
                     withContext(Dispatchers.IO) {
                         try {
                             playerCache.removeResource(mediaId)
-                            downloadCache.removeResource(mediaId)
                         } catch (e: Exception) {
                             Timber.tag("MusicService").e(e, "Failed to clear cache on Qobuz toggle for $mediaId")
                         }
@@ -1024,6 +1091,25 @@ class MusicService :
         currentSong.debounce(1000).collect(scope) { song ->
             updateNotification()
             updateWidgetUI(player.isPlaying)
+        }
+
+        currentMediaMetadata.debounce(300).collect(scope) { meta ->
+            if (meta != null) {
+                updateNotification()
+                updateWidgetUI(player.isPlaying || AlexaCastManager.isRemotePlaying.value)
+            }
+        }
+
+        AlexaCastManager.isRemotePlaying.collect(scope) { remotePlaying ->
+            if (playerInitialized.value) {
+                updateWidgetUI(player.isPlaying || remotePlaying)
+            }
+        }
+
+        com.metrolist.music.radio.RadioFavoritesManager.sharedFavorites.debounce(300).collect(scope) {
+            if (playerInitialized.value) {
+                updateWidgetUI(player.isPlaying || AlexaCastManager.isRemotePlaying.value)
+            }
         }
 
         combine(
@@ -1562,13 +1648,18 @@ class MusicService :
         // When focus handling is disabled we never own focus, so ignore stray callbacks.
         if (!audioFocusEnabled) return
 
-        // When live speech transcription is active, never pause, duck, or abandon focus
+        // When live speech transcription is active, never pause or mute playback on transient loss
         if (com.metrolist.music.lyrics.LiveSpeechTranscriber.isActive) {
-            Timber.d("MusicService: ignoring audio focus change ($focusChange) because LiveSpeechTranscriber is active")
-            hasAudioFocus = true
-            audioFocusVolumeMultiplier.value = 1f
-            lastAudioFocusState = focusChange
-            return
+            when (focusChange) {
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                    Timber.d("MusicService: keeping stream active during live transcription (focusChange=$focusChange)")
+                    hasAudioFocus = true
+                    audioFocusVolumeMultiplier.value = 1f
+                    lastAudioFocusState = focusChange
+                    return
+                }
+            }
         }
 
         when (focusChange) {
@@ -1647,8 +1738,7 @@ class MusicService :
     }
 
     private fun requestAudioFocus(): Boolean {
-        if (!audioFocusEnabled || com.metrolist.music.lyrics.LiveSpeechTranscriber.isActive) {
-            // Never grab focus or bypass focus when transcription is active
+        if (!audioFocusEnabled) {
             hasAudioFocus = true
             return true
         }
@@ -1776,27 +1866,76 @@ class MusicService :
         player.pause()
     }
 
+    fun stopPlaybackAndDismissNotification() {
+        try {
+            if (::player.isInitialized) {
+                player.stop()
+                player.clearMediaItems()
+            }
+            if (castConnectionHandler?.isCasting?.value == true) {
+                castConnectionHandler?.disconnect()
+            }
+            if (dlnaCastHandler?.isCasting?.value == true) {
+                dlnaCastHandler?.disconnect()
+            }
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            nm?.cancel(NOTIFICATION_ID)
+            pauseAllPlayersAndStopSelf()
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in stopPlaybackAndDismissNotification")
+            stopSelf()
+        }
+    }
+
     private fun updateNotification(isLiked: Boolean? = currentSong.value?.song?.let { if (it.isEpisode) it.inLibrary != null else it.liked }) {
-        mediaSession?.setCustomLayout(
+        val currentMeta = currentMediaMetadata.value ?: (if (::player.isInitialized) player.currentMetadata else null)
+        val isRadioOrLive = currentMeta?.id?.startsWith("radio:") == true ||
+                currentMeta?.id?.startsWith("tv_") == true ||
+                currentMeta?.id?.startsWith("yt_live_") == true
+
+        val stopButton = CommandButton.Builder()
+            .setDisplayName(getString(R.string.close))
+            .setIconResId(R.drawable.close)
+            .setSessionCommand(CommandStopApp)
+            .setEnabled(true)
+            .build()
+
+        val likeButton = CommandButton.Builder()
+            .setDisplayName(
+                getString(
+                    if (isLiked == true) {
+                        R.string.action_remove_like
+                    } else {
+                        R.string.action_like
+                    },
+                ),
+            ).setIconResId(if (isLiked == true) R.drawable.ic_heart else R.drawable.ic_heart_outline)
+            .setSessionCommand(CommandToggleLike)
+            .setEnabled(currentMediaMetadata.value != null)
+            .build()
+
+        val layoutButtons = if (isRadioOrLive) {
             listOf(
-                CommandButton
-                    .Builder()
-                    .setDisplayName(
-                        getString(
-                            if (isLiked == true) {
-                                R.string.action_remove_like
-                            } else {
-                                R.string.action_like
-                            },
-                        ),
-                    ).setIconResId(if (isLiked == true) R.drawable.ic_heart else R.drawable.ic_heart_outline)
-                    .setSessionCommand(CommandToggleLike)
-                    // Enable as long as a track is playing, even if it isn't cached in the
-                    // local DB yet (e.g. Spotify/YouTube tracks). toggleLike() inserts it on demand.
-                    .setEnabled(currentMediaMetadata.value != null)
+                likeButton,
+                stopButton,
+                CommandButton.Builder()
+                    .setDisplayName(getString(R.string.start_radio))
+                    .setIconResId(R.drawable.radio)
+                    .setSessionCommand(CommandToggleStartRadio)
+                    .setEnabled(currentSong.value != null)
                     .build(),
-                CommandButton
-                    .Builder()
+            )
+        } else {
+            listOf(
+                likeButton,
+                stopButton,
+                CommandButton.Builder()
+                    .setDisplayName(getString(if (player.shuffleModeEnabled) R.string.action_shuffle_off else R.string.action_shuffle_on))
+                    .setIconResId(if (player.shuffleModeEnabled) R.drawable.shuffle_on else R.drawable.shuffle)
+                    .setSessionCommand(CommandToggleShuffle)
+                    .build(),
+                CommandButton.Builder()
                     .setDisplayName(
                         getString(
                             when (player.repeatMode) {
@@ -1815,28 +1954,16 @@ class MusicService :
                         },
                     ).setSessionCommand(CommandToggleRepeatMode)
                     .build(),
-                CommandButton
-                    .Builder()
-                    .setDisplayName(getString(if (player.shuffleModeEnabled) R.string.action_shuffle_off else R.string.action_shuffle_on))
-                    .setIconResId(if (player.shuffleModeEnabled) R.drawable.shuffle_on else R.drawable.shuffle)
-                    .setSessionCommand(CommandToggleShuffle)
-                    .build(),
-                CommandButton
-                    .Builder()
-                    .setDisplayName(getString(R.string.start_radio))
-                    .setIconResId(R.drawable.radio)
-                    .setSessionCommand(CommandToggleStartRadio)
-                    .setEnabled(currentSong.value != null)
-                    .build(),
-                CommandButton
-                    .Builder()
+                CommandButton.Builder()
                     .setDisplayName(getString(R.string.android_auto_target_playlist))
                     .setIconResId(R.drawable.playlist_add)
                     .setSessionCommand(CommandAddToTargetPlaylist)
                     .setEnabled(currentSong.value != null)
                     .build(),
-            ),
-        )
+            )
+        }
+
+        mediaSession?.setCustomLayout(layoutButtons)
     }
 
     /**
@@ -2015,10 +2142,16 @@ class MusicService :
             player.shuffleModeEnabled = false
         }
         originalQueueSize = 0
+        val isPreloadRadio = queue.preloadItem?.id?.startsWith("radio:") == true
+        val remoteCastActiveForPreload =
+            AlexaCastManager.isCasting.value ||
+                castConnectionHandler?.isCasting?.value == true ||
+                dlnaCastHandler?.isCasting?.value == true ||
+                (!isPreloadRadio && SpotifyConnectManager.isConnected.value)
         if (queue.preloadItem != null) {
             player.setMediaItem(queue.preloadItem!!.toMediaItem())
             player.prepare()
-            player.playWhenReady = playWhenReady
+            player.playWhenReady = if (remoteCastActiveForPreload) false else playWhenReady
         }
         scope.launch(SilentHandler) {
             // Issue #143: previously, when shuffle was enabled we called getFullStatus()
@@ -2068,8 +2201,13 @@ class MusicService :
                     if (initialStatus.mediaItemIndex > 0) initialStatus.mediaItemIndex else 0,
                     startPosition,
                 )
+                val remoteCastActive =
+                    AlexaCastManager.isCasting.value ||
+                        castConnectionHandler?.isCasting?.value == true ||
+                        dlnaCastHandler?.isCasting?.value == true ||
+                        (!isRadio && SpotifyConnectManager.isConnected.value)
                 player.prepare()
-                player.playWhenReady = playWhenReady
+                player.playWhenReady = if (remoteCastActive) false else playWhenReady
             }
 
             if (player.shuffleModeEnabled) {
@@ -2499,12 +2637,29 @@ class MusicService :
 
     fun toggleLike() {
         scope.launch {
+            val activeMeta = currentMediaMetadata.value ?: player.currentMetadata
+            if (activeMeta?.id?.startsWith("radio:") == true) {
+                val radioFavManager = com.metrolist.music.radio.RadioFavoritesManager(this@MusicService)
+                val nowFavorited = radioFavManager.toggleFavoriteByStreamOrTitle(
+                    mediaIdOrStreamUrl = activeMeta.id,
+                    title = activeMeta.title,
+                    country = activeMeta.album?.title,
+                    favicon = activeMeta.thumbnailUrl,
+                )
+                updateNotification(isLiked = nowFavorited)
+                updateWidgetUI(
+                    isPlaying = player.isPlaying || AlexaCastManager.isRemotePlaying.value,
+                    isLiked = nowFavorited,
+                )
+                return@launch
+            }
+
             var songToToggle = currentSong.first()
             // The current track may not be cached in the local DB yet (common for
             // Spotify/YouTube tracks played from quick picks, radio or imports). Insert
             // it first so the like can be applied and synced instead of silently no-oping.
             if (songToToggle == null) {
-                val metadata = currentMediaMetadata.value ?: player.currentMetadata ?: return@launch
+                val metadata = activeMeta ?: return@launch
                 database.query { insert(metadata) }
                 songToToggle = database.song(metadata.id).first()
             }
@@ -2770,6 +2925,7 @@ class MusicService :
                 putExtra(android.media.audiofx.AudioEffect.EXTRA_CONTENT_TYPE, android.media.audiofx.AudioEffect.CONTENT_TYPE_MUSIC)
             },
         )
+        com.metrolist.music.eq.audio.SoundEnhancer.onAudioSessionOpened(audioSessionId)
     }
 
     private fun closeAudioEffectSession(sessionIdOverride: Int? = null, clearNormalizationCache: Boolean = true) {
@@ -2786,7 +2942,7 @@ class MusicService :
                     sessionIdToClose == openedAudioEffectSessionId
 
         if (isClosingCurrentSession) {
-
+            com.metrolist.music.eq.audio.SoundEnhancer.onAudioSessionClosed()
             isAudioEffectSessionOpened = false
             openedAudioEffectSessionId = C.AUDIO_SESSION_ID_UNSET
         }
@@ -2953,6 +3109,24 @@ class MusicService :
                     }
                 }
             }
+        } else if (dataStore.get(SmartShuffleKey, false) &&
+            player.shuffleModeEnabled &&
+            reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT &&
+            player.mediaItemCount - player.currentMediaItemIndex <= 2 &&
+            !currentQueue.hasNextPage()
+        ) {
+            val currentMediaId = mediaItem?.mediaId
+            if (currentMediaId != null && !currentMediaId.startsWith("radio:") && !currentMediaId.startsWith("tv_")) {
+                scope.launch(SilentHandler) {
+                    val nextResult = withContext(Dispatchers.IO) {
+                        YouTube.next(WatchEndpoint(videoId = currentMediaId)).getOrNull()
+                    }
+                    val songs = nextResult?.items?.filter { it.id != currentMediaId }?.map { it.toMediaItem() } ?: emptyList()
+                    if (player.playbackState != STATE_IDLE && songs.isNotEmpty()) {
+                        player.addMediaItems(songs.take(5))
+                    }
+                }
+            }
         }
 
         if (cachedPersistentQueue) {
@@ -3057,6 +3231,12 @@ class MusicService :
         }
 
         if (!playWhenReady) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
+            latestMediaNotification?.let { notif ->
+                notif.flags = notif.flags and Notification.FLAG_ONGOING_EVENT.inv()
+                val nm = getSystemService(NotificationManager::class.java)
+                nm?.notify(NOTIFICATION_ID, notif)
+            }
             val currentMetadata = player.currentMediaItem?.metadata
             if (currentMetadata?.isEpisode == true && player.currentPosition > 0) {
                 saveEpisodePosition(currentMetadata.id, player.currentPosition)
@@ -4960,6 +5140,35 @@ class MusicService :
             if (!shouldBypassCache) {
                 val usePlayerCache = dataStore.get(EnableSongCacheKey, true)
 
+                val downloadSpans = downloadCache.getCachedSpans(mediaId)
+                val isDownloadedSong = downloadSpans.isNotEmpty()
+
+                if (isDownloadedSong) {
+                    val cachedBytes = downloadCache.getCachedLength(mediaId, dataSpec.position, Long.MAX_VALUE)
+                    Timber.tag(TAG).i("PLAYING FROM DOWNLOAD CACHE: $mediaId (cachedBytes=$cachedBytes, pos=${dataSpec.position})")
+                    recoverSongDeduped(mediaId)
+
+                    // Ensure downloadCache knows total contentLength if not yet set
+                    val existingContentLength = ContentMetadata.getContentLength(downloadCache.getContentMetadata(mediaId))
+                    val totalContentLength = storedFormat?.contentLength?.takeIf { it > 0 }
+                        ?: downloadSpans.maxOfOrNull { it.position + it.length }
+                    if (existingContentLength <= 0 && totalContentLength != null && totalContentLength > 0) {
+                        try {
+                            val mutations = ContentMetadataMutations()
+                            ContentMetadataMutations.setContentLength(mutations, totalContentLength)
+                            downloadCache.applyContentMetadataMutations(mediaId, mutations)
+                        } catch (_: Exception) {}
+                    }
+
+                    val validUri = songUrlCache[mediaId]?.url?.toUri()
+                        ?: "https://music.youtube.com/watch?v=$mediaId".toUri()
+
+                    return@Factory dataSpec.buildUpon()
+                        .setUri(validUri)
+                        .setKey(mediaId)
+                        .build()
+                }
+
                 val contentLength = storedFormat?.contentLength
                 val requiredLength =
                     when {
@@ -4968,20 +5177,23 @@ class MusicService :
                         else -> CHUNK_LENGTH // contentLength unknown yet — fall back to old probe size
                     }
 
-                if (downloadCache.isCached(mediaId, dataSpec.position, requiredLength)) {
-                    recoverSongDeduped(mediaId)
-                    return@Factory dataSpec
-                }
-
                 if (usePlayerCache && playerCache.isCached(mediaId, dataSpec.position, requiredLength)) {
                     recoverSongDeduped(mediaId)
-                    return@Factory dataSpec
+                    val validUri = songUrlCache[mediaId]?.url?.toUri()
+                        ?: "https://music.youtube.com/watch?v=$mediaId".toUri()
+                    return@Factory dataSpec.buildUpon()
+                        .setUri(validUri)
+                        .setKey(mediaId)
+                        .build()
                 }
 
                 songUrlCache[mediaId]?.let { cachedStream ->
                     recoverSongDeduped(mediaId)
                     currentStreamClient.value = cachedStream.clientName
                     return@Factory dataSpec.withResolvedStream(cachedStream)
+                        .buildUpon()
+                        .setKey(mediaId)
+                        .build()
                 }
             } else {
                 Timber.tag(TAG).i("BYPASSING CACHE for $mediaId due to quality change")
@@ -5010,6 +5222,35 @@ class MusicService :
                             .setUri(liveHlsUrl.toUri())
                             .setKey(null)
                             .setFlags(dataSpec.flags or DataSpec.FLAG_DONT_CACHE_IF_LENGTH_UNKNOWN)
+                            .build()
+                    }
+                    val fallbackAudioUrl = runBlocking(Dispatchers.IO) {
+                        try {
+                            val clients = listOf(
+                                YouTubeClient.TVHTML5,
+                                YouTubeClient.ANDROID,
+                                YouTubeClient.IOS,
+                                YouTubeClient.WEB,
+                            )
+                            for (client in clients) {
+                                val resp = YouTube.player(mediaId, client = client).getOrNull() ?: continue
+                                val formats = (resp.streamingData?.adaptiveFormats.orEmpty() + resp.streamingData?.formats.orEmpty())
+                                val audioFormat = formats.filter { it.isAudio && !it.url.isNullOrBlank() }
+                                    .maxByOrNull { it.bitrate }
+                                if (audioFormat?.url != null) {
+                                    return@runBlocking audioFormat.url
+                                }
+                            }
+                        } catch (e: Exception) {
+                            Timber.tag(TAG).w(e, "Fallback direct audio resolution failed for $mediaId")
+                        }
+                        null
+                    }
+                    if (fallbackAudioUrl != null) {
+                        Timber.tag(TAG).i("Resolved audio using direct player fallback for $mediaId")
+                        return@Factory dataSpec.buildUpon()
+                            .setUri(fallbackAudioUrl.toUri())
+                            .setKey(mediaId)
                             .build()
                     }
                     when (throwable) {
@@ -5123,7 +5364,9 @@ class MusicService :
                         rangeChunkSizeBytes = nonNullPlayback.rangeChunkSizeBytes,
                         useRangeChunks = nonNullPlayback.useRangeChunks,
                     ),
-                )
+                ).buildUpon()
+                    .setKey(mediaId)
+                    .build()
             }
         }
     }
@@ -5202,6 +5445,7 @@ class MusicService :
                         eqProcessor,
                         silenceProcessor,
                         LiveTranscriberAudioProcessor(),
+                        AudioVisualizerAndCaptureProcessor(),
                     ),
                     SilenceSkippingAudioProcessor(2_000_000, 20_000, 256),
                     SonicAudioProcessor(),
@@ -5493,7 +5737,12 @@ class MusicService :
     override fun onBind(intent: Intent?) = super.onBind(intent) ?: binder
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (dataStore.get(StopMusicOnTaskClearKey, false)) {
+        val stopOnClear = dataStore.get(StopMusicOnTaskClearKey, false)
+        val isActivelyPlaying = (::player.isInitialized && player.isPlaying) ||
+                AlexaCastManager.isRemotePlaying.value || SpotifyConnectManager.isRemotePlaying.value
+
+        // Stop and dismiss if user configured stop-on-clear OR if playback is paused when swiped away
+        if (stopOnClear || !isActivelyPlaying) {
             if (!::player.isInitialized) {
                 stopSelf()
                 return
@@ -5511,8 +5760,7 @@ class MusicService :
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 controllerFuture?.let { MediaController.releaseFuture(it) }
                 controllerFuture = null
-                // Media3: coordinates notification/foreground teardown and stopSelf; required when
-                // playback was ongoing (default super.onTaskRemoved keeps the service alive).
+                // Media3: coordinates notification/foreground teardown and stopSelf
                 pauseAllPlayersAndStopSelf()
             }.onFailure { e ->
                 Timber.tag(TAG).e(e, "Failed to stop playback on task clear")
@@ -5531,8 +5779,15 @@ class MusicService :
         session: MediaSession,
         startInForegroundRequired: Boolean,
     ) {
+        val isActivelyPlaying = (::player.isInitialized && player.isPlaying) ||
+            AlexaCastManager.isRemotePlaying.value ||
+            SpotifyConnectManager.isRemotePlaying.value
+
+        if (!isActivelyPlaying) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
+        }
         try {
-            super.onUpdateNotification(session, startInForegroundRequired)
+            super.onUpdateNotification(session, startInForegroundRequired && isActivelyPlaying)
         } catch (e: ForegroundServiceStartNotAllowedException) {
             handleForegroundServiceStartNotAllowed(e)
         } catch (e: IllegalStateException) {
@@ -5540,6 +5795,13 @@ class MusicService :
                 handleForegroundServiceStartNotAllowed(e)
             } else {
                 throw e
+            }
+        }
+        if (!isActivelyPlaying) {
+            latestMediaNotification?.let { notif ->
+                notif.flags = notif.flags and Notification.FLAG_ONGOING_EVENT.inv()
+                val nm = getSystemService(NotificationManager::class.java)
+                nm?.notify(NOTIFICATION_ID, notif)
             }
         }
     }
@@ -5557,7 +5819,18 @@ class MusicService :
         // media control.
         val isNotificationDismissal =
             intent?.getBooleanExtra(MediaNotification.NOTIFICATION_DISMISSED_EVENT_KEY, false) == true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isNotificationDismissal) {
+        if (isNotificationDismissal) {
+            val isPlaying = (::player.isInitialized && player.isPlaying) ||
+                    AlexaCastManager.isRemotePlaying.value || SpotifyConnectManager.isRemotePlaying.value
+            if (!isPlaying) {
+                stopPlaybackAndDismissNotification()
+                return START_NOT_STICKY
+            }
+        }
+
+        val isPlaying = (::player.isInitialized && player.isPlaying) ||
+                AlexaCastManager.isRemotePlaying.value || SpotifyConnectManager.isRemotePlaying.value
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isNotificationDismissal && isPlaying) {
             if (!ensureForegroundWithLatestNotificationOrStop()) {
                 return START_NOT_STICKY
             }
@@ -5570,8 +5843,39 @@ class MusicService :
 
             MusicWidgetReceiver.ACTION_PLAY_PAUSE -> {
                 if (playerInitialized.value) {
-                    if (player.isPlaying) player.pause() else player.play()
-                    updateWidgetUI(player.isPlaying)
+                    when {
+                        AlexaCastManager.isCasting.value -> {
+                            player.playWhenReady = false
+                            AlexaCastManager.togglePlayPause(applicationContext)
+                            updateWidgetUI(AlexaCastManager.isRemotePlaying.value)
+                        }
+                        SpotifyConnectManager.isConnected.value -> {
+                            player.playWhenReady = false
+                            SpotifyConnectManager.togglePlayPause()
+                            updateWidgetUI(SpotifyConnectManager.isRemotePlaying.value)
+                        }
+                        player.mediaItemCount == 0 -> {
+                            scope.launch {
+                                val favRadios = com.metrolist.music.radio.RadioFavoritesManager(this@MusicService).getFavorites()
+                                if (favRadios.isNotEmpty()) {
+                                    playQueue(
+                                        ListQueue(
+                                            title = favRadios.first().name,
+                                            items = favRadios.map { it.toMediaItem() },
+                                            startIndex = 0,
+                                            position = C.TIME_UNSET,
+                                        ),
+                                        playWhenReady = true,
+                                    )
+                                    updateWidgetUI(true)
+                                }
+                            }
+                        }
+                        else -> {
+                            if (player.isPlaying) player.pause() else player.play()
+                            updateWidgetUI(player.isPlaying)
+                        }
+                    }
                 }
             }
 
@@ -5581,21 +5885,22 @@ class MusicService :
 
             MusicWidgetReceiver.ACTION_NEXT -> {
                 if (playerInitialized.value) {
-                    player.seekToNext()
-                    updateWidgetUI(player.isPlaying)
+                    stepWidgetTrackOrRadio(forward = true)
                 }
             }
 
             MusicWidgetReceiver.ACTION_PREVIOUS -> {
                 if (playerInitialized.value) {
-                    player.seekToPrevious()
-                    updateWidgetUI(player.isPlaying)
+                    stepWidgetTrackOrRadio(forward = false)
                 }
             }
 
             MusicWidgetReceiver.ACTION_UPDATE_WIDGET,
-            PlaylistWidgetReceiver.ACTION_UPDATE_WIDGET -> {
-                updateWidgetUI(player.isPlaying)
+            PlaylistWidgetReceiver.ACTION_UPDATE_WIDGET,
+            com.metrolist.music.widget.TurntableWidgetReceiver.ACTION_UPDATE_TURNTABLE_WIDGET -> {
+                updateWidgetUI(
+                    player.isPlaying || AlexaCastManager.isRemotePlaying.value || SpotifyConnectManager.isRemotePlaying.value
+                )
             }
 
             PlaylistWidgetReceiver.ACTION_PLAY_TARGET -> {
@@ -5606,6 +5911,60 @@ class MusicService :
         return super.onStartCommand(intent, flags, startId)
     }
 
+    private fun stepWidgetTrackOrRadio(forward: Boolean) {
+        val activeMeta = currentMediaMetadata.value ?: player.currentMetadata
+        val isRadio = activeMeta?.id?.startsWith("radio:") == true
+        if (isRadio && player.mediaItemCount <= 1) {
+            scope.launch {
+                val favRadios = com.metrolist.music.radio.RadioFavoritesManager(this@MusicService).getFavorites()
+                if (favRadios.isNotEmpty()) {
+                    val currentStream = activeMeta?.id?.removePrefix("radio:").orEmpty()
+                    val currentIdx = favRadios.indexOfFirst {
+                        it.streamUrl.equals(currentStream, ignoreCase = true) ||
+                            it.name.equals(activeMeta?.title, ignoreCase = true)
+                    }
+                    val nextIdx = if (currentIdx == -1) {
+                        0
+                    } else if (forward) {
+                        (currentIdx + 1) % favRadios.size
+                    } else {
+                        (currentIdx - 1 + favRadios.size) % favRadios.size
+                    }
+                    val targetRadio = favRadios[nextIdx]
+                    playQueue(
+                        ListQueue(
+                            title = targetRadio.name,
+                            items = favRadios.map { it.toMediaItem() },
+                            startIndex = nextIdx,
+                            position = C.TIME_UNSET,
+                        ),
+                        playWhenReady = true,
+                    )
+                    if (AlexaCastManager.isCasting.value || (SpotifyConnectManager.isConnected.value && AlexaCastManager.isLoggedIn.value)) {
+                        AlexaCastManager.castByEchoName(
+                            context = applicationContext,
+                            echoNameHint = AlexaCastManager.activeDevice.value?.name
+                                ?: SpotifyConnectManager.connectedDevice.value?.name
+                                ?: "",
+                            media = targetRadio.toMediaMetadata(),
+                            streamUrl = targetRadio.streamUrl,
+                            offsetMs = 0L,
+                            onLocalPause = { player.playWhenReady = false },
+                        )
+                    }
+                    updateWidgetUI(true)
+                }
+            }
+            return
+        }
+
+        if (forward) {
+            player.seekToNext()
+        } else {
+            player.seekToPrevious()
+        }
+        updateWidgetUI(player.isPlaying || AlexaCastManager.isRemotePlaying.value)
+    }
 
     private fun handlePlaylistWidgetPlay(intent: Intent) {
         scope.launch {
@@ -5618,6 +5977,21 @@ class MusicService :
                     return@launch
                 }
                 playQueue(queue, playWhenReady = true)
+                kotlinx.coroutines.delay(250)
+                val currentItem = player.currentMediaItem
+                val meta = currentItem?.metadata
+                if (meta != null && (AlexaCastManager.isCasting.value || (meta.id.startsWith("radio:") && SpotifyConnectManager.isConnected.value && AlexaCastManager.isLoggedIn.value))) {
+                    AlexaCastManager.castByEchoName(
+                        context = applicationContext,
+                        echoNameHint = AlexaCastManager.activeDevice.value?.name
+                            ?: SpotifyConnectManager.connectedDevice.value?.name
+                            ?: "",
+                        media = meta,
+                        streamUrl = currentItem.localConfiguration?.uri?.toString(),
+                        offsetMs = 0L,
+                        onLocalPause = { player.playWhenReady = false },
+                    )
+                }
                 updateWidgetUI(true)
             } catch (t: Throwable) {
                 Timber.tag(TAG).e(t, "Failed to start playlist widget target")
@@ -5708,6 +6082,45 @@ class MusicService :
                 )
             }
 
+            PlaylistWidgetReceiver.TARGET_TYPE_RADIO -> {
+                val favRadios = com.metrolist.music.radio.RadioFavoritesManager(this@MusicService).getFavorites()
+                val streamUrl = intent.getStringExtra(PlaylistWidgetReceiver.EXTRA_TARGET_STREAM_URL).orEmpty()
+                val favicon = intent.getStringExtra(PlaylistWidgetReceiver.EXTRA_TARGET_FAVICON)
+                val country = intent.getStringExtra(PlaylistWidgetReceiver.EXTRA_TARGET_COUNTRY)
+
+                val matchedIndex = favRadios.indexOfFirst {
+                    it.stationuuid == targetId ||
+                        (streamUrl.isNotBlank() && it.streamUrl.equals(streamUrl, ignoreCase = true)) ||
+                        (!targetTitle.isNullOrBlank() && it.name.equals(targetTitle, ignoreCase = true))
+                }
+
+                if (matchedIndex != -1 && favRadios.isNotEmpty()) {
+                    val selected = favRadios[matchedIndex]
+                    ListQueue(
+                        title = selected.name,
+                        items = favRadios.map { it.toMediaItem() },
+                        startIndex = matchedIndex,
+                        position = C.TIME_UNSET,
+                    )
+                } else if (streamUrl.isNotBlank()) {
+                    val station = com.metrolist.music.radio.RadioStation(
+                        stationuuid = targetId.ifBlank { "widget_radio" },
+                        name = targetTitle ?: "Radio",
+                        url = streamUrl,
+                        country = country,
+                        favicon = favicon,
+                    )
+                    ListQueue(
+                        title = station.name,
+                        items = listOf(station.toMediaItem()),
+                        startIndex = 0,
+                        position = C.TIME_UNSET,
+                    )
+                } else {
+                    null
+                }
+            }
+
             else -> null
         }
     }
@@ -5722,6 +6135,42 @@ class MusicService :
         }
         val playlistId = intent.getStringExtra(EXTRA_ALARM_PLAYLIST_ID).orEmpty()
         val alarmId = intent.getStringExtra(EXTRA_ALARM_ID).orEmpty()
+        val radioStreamUrl = intent.getStringExtra(EXTRA_ALARM_RADIO_STREAM_URL).orEmpty()
+        val radioName = intent.getStringExtra(EXTRA_ALARM_RADIO_NAME).orEmpty()
+
+        if (radioStreamUrl.isNotBlank()) {
+            scope.launch {
+                try {
+                    val mediaItem = androidx.media3.common.MediaItem.Builder()
+                        .setMediaId("radio:$radioStreamUrl")
+                        .setUri(radioStreamUrl)
+                        .setMediaMetadata(
+                            androidx.media3.common.MediaMetadata.Builder()
+                                .setTitle(radioName.ifBlank { "Radio" })
+                                .setArtist("Live Radio")
+                                .setIsPlayable(true)
+                                .build()
+                        )
+                        .build()
+
+                    player.stop()
+                    player.clearMediaItems()
+                    playQueue(
+                        ListQueue(
+                            title = radioName.ifBlank { "Radio" },
+                            items = listOf(mediaItem),
+                            startIndex = 0,
+                            position = androidx.media3.common.C.TIME_UNSET,
+                        ),
+                        playWhenReady = true,
+                    )
+                } catch (t: Throwable) {
+                    Timber.tag(TAG).e(t, "Failed to start radio alarm playback")
+                }
+            }
+            return
+        }
+
         if (playlistId.isBlank()) {
             if (alarmId.isNotBlank()) {
                 scope.launch(Dispatchers.IO) {
@@ -5868,18 +6317,52 @@ class MusicService :
 
                     val songData = currentSong.value
                     val song = songData?.song
-                    val songTitle = song?.title ?: getString(R.string.no_song_playing)
-                    val artistName = songData?.artists?.joinToArtistString(getArtistSeparator(this@MusicService)) { it.name } ?: getString(R.string.tap_to_open)
-                    val resolvedIsLiked = isLikedRequested == true
+                    val activeMeta = currentMediaMetadata.value ?: player.currentMetadata
+                    val isRadio = activeMeta?.id?.startsWith("radio:") == true
+
+                    val songTitle = when {
+                        isRadio && !activeMeta?.title.isNullOrBlank() -> activeMeta!!.title
+                        song != null -> song.title
+                        !activeMeta?.title.isNullOrBlank() -> activeMeta!!.title
+                        else -> getString(R.string.no_song_playing)
+                    }
+                    val artistName = when {
+                        AlexaCastManager.isCasting.value && AlexaCastManager.activeDevice.value != null -> {
+                            "📡 ${AlexaCastManager.activeDevice.value!!.name}"
+                        }
+                        isRadio -> {
+                            val loc = activeMeta?.album?.title?.takeIf { it.isNotBlank() }
+                            if (loc != null) "📻 Radio en vivo • $loc" else "📻 Radio en vivo"
+                        }
+                        songData != null -> {
+                            songData.artists.joinToArtistString(getArtistSeparator(this@MusicService)) { it.name }
+                        }
+                        activeMeta != null && activeMeta.artists.isNotEmpty() -> {
+                            activeMeta.artists.joinToString(", ") { it.name }
+                        }
+                        else -> getString(R.string.tap_to_open)
+                    }
+                    val artworkUri = when {
+                        isRadio -> activeMeta?.thumbnailUrl
+                        song != null -> song.thumbnailUrl
+                        else -> activeMeta?.thumbnailUrl
+                    }
+                    val resolvedIsLiked = when {
+                        isLikedRequested != null -> isLikedRequested
+                        isRadio -> com.metrolist.music.radio.RadioFavoritesManager(this@MusicService)
+                            .isFavoriteByStreamOrTitle(activeMeta?.id, activeMeta?.title)
+                        else -> false
+                    }
+                    val effectivePlaying = playing || AlexaCastManager.isRemotePlaying.value || SpotifyConnectManager.isRemotePlaying.value
 
                     widgetManager.updateWidgets(
                         title = songTitle,
                         artist = artistName,
-                        artworkUri = song?.thumbnailUrl,
-                        isPlaying = playing,
+                        artworkUri = artworkUri,
+                        isPlaying = effectivePlaying,
                         isLiked = resolvedIsLiked,
-                        duration = if (player.duration != C.TIME_UNSET) player.duration else 0,
-                        currentPosition = player.currentPosition,
+                        duration = if (!isRadio && player.duration != C.TIME_UNSET) player.duration else 0,
+                        currentPosition = if (!isRadio) player.currentPosition else 0,
                     )
                 }
             } catch (e: Exception) {
@@ -5973,7 +6456,6 @@ class MusicService :
             songUrlCache.invalidate(mediaId)
             try {
                 playerCache.removeResource(mediaId)
-                downloadCache.removeResource(mediaId)
             } catch (e: Exception) {
                 Timber.tag("MusicService").e(e, "Failed to clear cache on Qobuz override for $mediaId")
             }
@@ -6383,8 +6865,11 @@ class MusicService :
         const val EXTRA_ALARM_ID = "extra_alarm_id"
         const val EXTRA_ALARM_PLAYLIST_ID = "extra_alarm_playlist_id"
         const val EXTRA_ALARM_RANDOM_SONG = "extra_alarm_random_song"
+        const val EXTRA_ALARM_RADIO_STREAM_URL = "extra_alarm_radio_stream_url"
+        const val EXTRA_ALARM_RADIO_NAME = "extra_alarm_radio_name"
 
         const val ROOT = "root"
+        const val HOME = "home"
         const val SONG = "song"
         const val ARTIST = "artist"
         const val ALBUM = "album"
@@ -6394,6 +6879,7 @@ class MusicService :
         const val RADIO = "radio"
         const val TV = "tv"
         const val LOCAL = "local"
+        const val DOWNLOADED = "downloaded"
         const val SEARCH = "search"
         const val SHUFFLE_ACTION = "__shuffle__"
 

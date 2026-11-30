@@ -1,0 +1,18 @@
+{
+  "name": "frmusic4all-alexa-cast-backend",
+  "version": "1.0.0",
+  "description": "Alexa Custom Skill (AudioPlayer) + Skill Messaging API + WebSocket Remote Control Backend for FrMusic4all",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ask-sdk-core": "^2.14.0",
+    "ask-sdk-express-adapter": "^2.14.0",
+    "ask-sdk-model": "^1.75.0",
+    "axios": "^1.7.0",
+    "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "ws": "^8.18.0"
+  }
+}

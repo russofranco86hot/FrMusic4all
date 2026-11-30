@@ -22,8 +22,8 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 /**
- * Manages Spotify Connect device discovery and playback transfer for Amazon Echo,
- * Alexa speaker groups, smart speakers, smartwatches, PCs, and other Spotify Connect targets.
+ * Manages Spotify Connect device discovery and network playback transfer for Amazon Echo,
+ * Alexa Multi-Room speaker groups (e.g. "ecoshows"), smart speakers, PCs, and other targets.
  */
 object SpotifyConnectManager {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -31,6 +31,9 @@ object SpotifyConnectManager {
 
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
+
+    private val _isRemotePlaying = MutableStateFlow(false)
+    val isRemotePlaying: StateFlow<Boolean> = _isRemotePlaying.asStateFlow()
 
     private val _connectedDevice = MutableStateFlow<SpotifyDevice?>(null)
     val connectedDevice: StateFlow<SpotifyDevice?> = _connectedDevice.asStateFlow()
@@ -45,6 +48,8 @@ object SpotifyConnectManager {
     val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
 
     private var cloudDevicesList = listOf<SpotifyDevice>()
+    private var cachedSpotifyUserId: String? = null
+    private val authenticatedZeroConfIds = mutableSetOf<String>()
 
     fun init(context: Context) {
         appContext = context.applicationContext
@@ -52,8 +57,29 @@ object SpotifyConnectManager {
         // Reactively observe local ZeroConf mDNS devices (Amazon Echo, Alexa groups, etc.)
         scope.launch {
             SpotifyZeroConfDiscovery.discoveredDevices.collect { localMap ->
-                val localDevices = localMap.values.map { it.device }
-                mergeAndPublishDevices(cloudDevicesList, localDevices)
+                mergeAndPublishDevices(cloudDevicesList, localMap.values.toList())
+
+                // Automatically wake newly discovered ZeroConf Echoes via addUser if logged in
+                val token = Spotify.accessToken
+                val userId = cachedSpotifyUserId
+                if (!token.isNullOrBlank() && !userId.isNullOrBlank()) {
+                    val unauthed = localMap.values.filter { entry ->
+                        val id = entry.device.id
+                        id != null && !authenticatedZeroConfIds.contains(id)
+                    }
+                    if (unauthed.isNotEmpty()) {
+                        unauthed.forEach { it.device.id?.let(authenticatedZeroConfIds::add) }
+                        SpotifyZeroConfDiscovery.authenticateAllDiscoveredDevices(token, userId)
+                        delay(1000)
+                        Spotify.getAvailableDevices().onSuccess { devices ->
+                            cloudDevicesList = devices
+                            mergeAndPublishDevices(
+                                cloudDevicesList,
+                                SpotifyZeroConfDiscovery.discoveredDevices.value.values.toList(),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -66,44 +92,74 @@ object SpotifyConnectManager {
             .trim()
     }
 
-    private fun mergeAndPublishDevices(cloud: List<SpotifyDevice>, local: List<SpotifyDevice>) {
+    private fun mergeAndPublishDevices(
+        cloud: List<SpotifyDevice>,
+        localEntries: List<DiscoveredZeroConfDevice>,
+    ) {
         val mergedMap = LinkedHashMap<String, SpotifyDevice>()
 
-        // 1. Add cloud devices first (these have official Spotify cloud IDs, required for playback)
+        // 1. Add cloud devices first (these have official Spotify cloud IDs & real Alexa names / groups)
         for (device in cloud) {
-            val key = device.id ?: device.name
-            mergedMap[key] = device
+            val isGroup = device.type.equals("CastGroup", ignoreCase = true) ||
+                    device.type.equals("AVR", ignoreCase = true) ||
+                    SpotifyZeroConfDiscovery.isLikelySpeakerGroupName(device.name)
+            val normalizedDevice = if (isGroup) device.copy(type = "CastGroup") else device
+            val key = normalizedDevice.id ?: normalizedDevice.name
+            mergedMap[key] = normalizedDevice
         }
 
-        // 2. Add or enrich with locally discovered devices (Echoes in standby, etc.)
-        for (localDevice in local) {
+        val hasRealCloudDevices = cloud.isNotEmpty()
+
+        // 2. Add or enrich with locally discovered devices
+        for (entry in localEntries) {
+            val localDevice = entry.device
             val matchingCloudKey = mergedMap.entries.firstOrNull { (_, cloudDev) ->
                 (localDevice.id != null && cloudDev.id == localDevice.id) ||
                 (normalizeName(cloudDev.name) == normalizeName(localDevice.name)) ||
-                (cloudDev.name.isNotBlank() && normalizeName(cloudDev.name).contains(normalizeName(localDevice.name))) ||
-                (localDevice.name.isNotBlank() && normalizeName(localDevice.name).contains(normalizeName(cloudDev.name)))
+                (!entry.isGenericName && cloudDev.name.isNotBlank() && normalizeName(cloudDev.name).contains(normalizeName(localDevice.name))) ||
+                (!entry.isGenericName && localDevice.name.isNotBlank() && normalizeName(localDevice.name).contains(normalizeName(cloudDev.name)))
             }?.key
 
             if (matchingCloudKey != null) {
-                // If matched to cloud device, preserve cloud ID and friendly cloud name
                 val existing = mergedMap[matchingCloudKey]!!
+                val isGroup = existing.type.equals("CastGroup", ignoreCase = true) ||
+                        localDevice.type.equals("CastGroup", ignoreCase = true) ||
+                        SpotifyZeroConfDiscovery.isLikelySpeakerGroupName(existing.name)
                 mergedMap[matchingCloudKey] = existing.copy(
-                    type = if (existing.type.isBlank()) localDevice.type else existing.type
+                    type = when {
+                        isGroup -> "CastGroup"
+                        existing.type.isBlank() -> localDevice.type
+                        else -> existing.type
+                    }
                 )
             } else {
-                // Not in cloud list yet (e.g. Echo in standby)
+                // If we already have real named devices from Cloud (Spotify or Alexa),
+                // skip generic unauthenticated "SpotifyConnect" ZeroConf placeholders
+                val hasAlexaCloudDevices = AlexaCastManager.echoDevices.value.isNotEmpty()
+                if (entry.isGenericName && (hasRealCloudDevices || hasAlexaCloudDevices)) {
+                    continue
+                }
                 val key = localDevice.id ?: localDevice.name
                 mergedMap[key] = localDevice
             }
         }
 
-        val merged = mergedMap.values.toList()
+        // Sort so Multi-Room speaker groups (e.g. "ecoshows") appear first, then alphabetically
+        val merged = mergedMap.values.sortedWith(
+            compareByDescending<SpotifyDevice> { it.isActive }
+                .thenByDescending { it.type.equals("CastGroup", ignoreCase = true) || SpotifyZeroConfDiscovery.isLikelySpeakerGroupName(it.name) }
+                .thenBy { it.name.lowercase() }
+        )
         _availableDevices.value = merged
 
-        val active = merged.firstOrNull { it.isActive }
-        if (active != null) {
-            _connectedDevice.value = active
-            _isConnected.value = true
+        val currentConnected = _connectedDevice.value
+        if (_isConnected.value && currentConnected != null) {
+            val updated = merged.firstOrNull {
+                it.id == currentConnected.id || normalizeName(it.name) == normalizeName(currentConnected.name)
+            }
+            if (updated != null) {
+                _connectedDevice.value = updated.copy(isActive = true)
+            }
         }
     }
 
@@ -116,7 +172,7 @@ object SpotifyConnectManager {
         scope.launch {
             _isScanning.value = true
             try {
-                // 1. Always start local mDNS ZeroConf discovery for Echo / Alexa devices on Wi-Fi
+                // 1. Start local mDNS ZeroConf discovery for Echo / Alexa devices on Wi-Fi
                 targetContext?.let {
                     SpotifyZeroConfDiscovery.startDiscovery(it)
                 }
@@ -124,25 +180,58 @@ object SpotifyConnectManager {
                 val authed = SpotifyTokenManager.ensureAuthenticated()
                 _isLoggedIn.value = authed
                 if (!authed) {
-                    val localDevices = SpotifyZeroConfDiscovery.discoveredDevices.value.values.map { it.device }
-                    mergeAndPublishDevices(emptyList(), localDevices)
+                    mergeAndPublishDevices(
+                        emptyList(),
+                        SpotifyZeroConfDiscovery.discoveredDevices.value.values.toList(),
+                    )
                     return@launch
                 }
 
-                // 2. Fetch cloud-registered devices from Spotify API
+                // Resolve Spotify user ID for ZeroConf addUser handshake
+                if (cachedSpotifyUserId.isNullOrBlank()) {
+                    cachedSpotifyUserId = Spotify.me().getOrNull()?.id
+                }
+
+                // 2. Wake local ZeroConf Echoes via Diffie-Hellman addUser so they register in Spotify Cloud
+                val token = Spotify.accessToken
+                val userId = cachedSpotifyUserId
+                if (!token.isNullOrBlank() && !userId.isNullOrBlank()) {
+                    SpotifyZeroConfDiscovery.authenticateAllDiscoveredDevices(token, userId)
+                }
+
+                // 3. Fetch cloud-registered devices (real designated names + Multi-Room groups like "ecoshows")
                 Spotify.getAvailableDevices().fold(
                     onSuccess = { devices ->
                         cloudDevicesList = devices
-                        val localDevices = SpotifyZeroConfDiscovery.discoveredDevices.value.values.map { it.device }
-                        mergeAndPublishDevices(cloudDevicesList, localDevices)
-                        Timber.d("SpotifyConnect: discovered ${devices.size} cloud devices, ${localDevices.size} local devices")
+                        mergeAndPublishDevices(
+                            cloudDevicesList,
+                            SpotifyZeroConfDiscovery.discoveredDevices.value.values.toList(),
+                        )
+                        Timber.d("SpotifyConnect: discovered ${devices.size} cloud devices")
                     },
                     onFailure = { err ->
                         Timber.e(err, "SpotifyConnect: failed to get cloud devices")
-                        val localDevices = SpotifyZeroConfDiscovery.discoveredDevices.value.values.map { it.device }
-                        mergeAndPublishDevices(emptyList(), localDevices)
+                        mergeAndPublishDevices(
+                            emptyList(),
+                            SpotifyZeroConfDiscovery.discoveredDevices.value.values.toList(),
+                        )
                     }
                 )
+
+                // 4. Second cloud poll after ZeroConf addUser handshakes finish waking sleeping Echoes
+                delay(1500)
+                if (!token.isNullOrBlank() && !userId.isNullOrBlank()) {
+                    SpotifyZeroConfDiscovery.authenticateAllDiscoveredDevices(token, userId)
+                }
+                Spotify.getAvailableDevices().onSuccess { devices ->
+                    if (devices.isNotEmpty()) {
+                        cloudDevicesList = devices
+                        mergeAndPublishDevices(
+                            cloudDevicesList,
+                            SpotifyZeroConfDiscovery.discoveredDevices.value.values.toList(),
+                        )
+                    }
+                }
             } catch (e: Exception) {
                 Timber.e(e, "SpotifyConnect: error during scan")
             } finally {
@@ -164,22 +253,41 @@ object SpotifyConnectManager {
                 val authed = SpotifyTokenManager.ensureAuthenticated()
                 if (!authed) {
                     withContext(Dispatchers.Main) {
-                        onError?.invoke("No has iniciado sesión en Spotify")
+                        onError?.invoke("Inicia sesión en Amazon Alexa o Spotify para transmitir por red Wi-Fi")
                     }
                     return@launch
                 }
 
-                // 1. Wake up the Echo via local ZeroConf probe
-                SpotifyZeroConfDiscovery.wakeUpDevice(initialDeviceId, device.name)
+                if (cachedSpotifyUserId.isNullOrBlank()) {
+                    cachedSpotifyUserId = Spotify.me().getOrNull()?.id
+                }
 
-                // 2. Poll Spotify cloud devices to resolve the canonical cloud device ID
+                // 1. Wake up the Echo / speaker group via local ZeroConf addUser over Wi-Fi
+                SpotifyZeroConfDiscovery.wakeUpDevice(
+                    deviceId = initialDeviceId,
+                    deviceName = device.name,
+                    accessToken = Spotify.accessToken,
+                    userName = cachedSpotifyUserId,
+                )
+
+                // 2. Resolve canonical cloud device ID (check cached cloud list first, then at most 2 polls)
                 var targetDeviceId = initialDeviceId
                 var resolvedDevice = device
 
-                for (attempt in 1..5) {
-                    delay(500)
-                    val cloudDevices = Spotify.getAvailableDevices().getOrDefault(emptyList())
-                    val matched = cloudDevices.firstOrNull { cloud ->
+                for (attempt in 1..2) {
+                    val currentCloud = if (attempt == 1 && cloudDevicesList.isNotEmpty()) {
+                        cloudDevicesList
+                    } else {
+                        Spotify.getAvailableDevices().getOrDefault(emptyList())
+                    }
+                    if (currentCloud.isNotEmpty()) {
+                        cloudDevicesList = currentCloud
+                        mergeAndPublishDevices(
+                            cloudDevicesList,
+                            SpotifyZeroConfDiscovery.discoveredDevices.value.values.toList(),
+                        )
+                    }
+                    val matched = currentCloud.firstOrNull { cloud ->
                         cloud.id == initialDeviceId ||
                         normalizeName(cloud.name) == normalizeName(device.name) ||
                         (device.name.isNotBlank() && normalizeName(cloud.name).contains(normalizeName(device.name))) ||
@@ -191,23 +299,27 @@ object SpotifyConnectManager {
                         Timber.d("SpotifyConnect: resolved cloud device_id=${matched.id} (${matched.name}) on attempt $attempt")
                         break
                     }
+                    if (attempt == 1) delay(600)
                 }
 
-                // 3. Resolve track URI if music is currently playing
-                if (currentMedia?.id?.startsWith("radio:") == true) {
+                // 3. Never use Spotify Connect transfer for live Radio or TV streams
+                //    (because Spotify Connect would resume an old Spotify song instead of the radio!)
+                val isRadioOrLive = currentMedia?.id?.startsWith("radio:") == true ||
+                        currentMedia?.id?.startsWith("tv:") == true
+                if (isRadioOrLive) {
                     withContext(Dispatchers.Main) {
-                        onError?.invoke("Las radios en vivo se transmiten a tu Echo o Reloj por Bluetooth. Di «Alexa, conecta mi teléfono».")
+                        onError?.invoke("RADIO_REQUIRES_ALEXA")
                     }
                     return@launch
                 }
 
+                // 4. Resolve track URI if music is currently playing
                 var trackUri: String? = null
                 if (currentMedia != null) {
                     val registered = SpotifyMetadataRegistry.get(currentMedia.id)
                     if (registered != null) {
                         trackUri = "spotify:track:${registered.id}"
                     } else {
-                        // Quick lookup by track title and artist
                         val query = "${currentMedia.title} ${currentMedia.artists.firstOrNull()?.name.orEmpty()}".trim()
                         if (query.isNotEmpty()) {
                             val searchResult = Spotify.search(query, listOf("track"), limit = 1).getOrNull()
@@ -220,19 +332,22 @@ object SpotifyConnectManager {
                 }
 
                 val finalTrackUri = trackUri
+                if (currentMedia != null && finalTrackUri == null) {
+                    withContext(Dispatchers.Main) {
+                        onError?.invoke("TRACK_NOT_IN_SPOTIFY")
+                    }
+                    return@launch
+                }
+
                 Timber.d("SpotifyConnect: transferring playback to device ${resolvedDevice.name} [id=$targetDeviceId]")
 
-                // Transfer playback to wake up and activate target device
+                // Always transfer with play = false first so the Echo does NOT resume an old Spotify queue
                 val transferResult = Spotify.transferPlayback(targetDeviceId, play = (finalTrackUri == null))
 
                 val result = if (finalTrackUri != null) {
-                    delay(300)
+                    delay(250)
                     Timber.d("SpotifyConnect: playing $finalTrackUri on device ${resolvedDevice.name}")
-                    val playRes = Spotify.playTrackOnDevice(targetDeviceId, finalTrackUri)
-                    if (playRes.isFailure) {
-                        Timber.w("SpotifyConnect: playTrackOnDevice failed, checking transfer result: ${playRes.exceptionOrNull()?.message}")
-                    }
-                    playRes
+                    Spotify.playTrackOnDevice(targetDeviceId, finalTrackUri)
                 } else {
                     transferResult
                 }
@@ -241,6 +356,7 @@ object SpotifyConnectManager {
                     onSuccess = {
                         _connectedDevice.value = resolvedDevice
                         _isConnected.value = true
+                        _isRemotePlaying.value = true
                         withContext(Dispatchers.Main) {
                             onLocalPause?.invoke()
                             onSuccess?.invoke(resolvedDevice.name)
@@ -251,11 +367,11 @@ object SpotifyConnectManager {
                         Timber.e(err, "SpotifyConnect: transfer failed: ${err.message}")
                         val errorMsg = when {
                             err is Spotify.SpotifyException && err.statusCode == 403 ->
-                                "Spotify requiere una cuenta Premium para controlar la reproducción en altavoces"
+                                "Conecta tu cuenta de Amazon Alexa arriba para transmitir directamente por red Wi-Fi"
                             err is Spotify.SpotifyException && err.statusCode == 404 ->
-                                "El dispositivo no respondió a tiempo. Prueba diciendo «Alexa, conecta Spotify»"
+                                "El Echo aún está despertando en la red. Intenta de nuevo en unos segundos."
                             else ->
-                                "No se pudo conectar a ${resolvedDevice.name}: ${err.message ?: "error desconocido"}"
+                                "No se pudo conectar por red a ${resolvedDevice.name}: ${err.message ?: "error desconocido"}"
                         }
                         withContext(Dispatchers.Main) {
                             onError?.invoke(errorMsg)
@@ -265,22 +381,56 @@ object SpotifyConnectManager {
             } catch (e: Exception) {
                 Timber.e(e, "SpotifyConnect: connection error")
                 withContext(Dispatchers.Main) {
-                    onError?.invoke("Error de conexión: ${e.message}")
+                    onError?.invoke("Error de conexión por red: ${e.message}")
                 }
             }
         }
     }
 
+    fun play() {
+        val devId = _connectedDevice.value?.id
+        _isRemotePlaying.value = true
+        scope.launch {
+            Spotify.resumePlayback(devId)
+        }
+    }
+
+    fun pause() {
+        val devId = _connectedDevice.value?.id
+        _isRemotePlaying.value = false
+        scope.launch {
+            Spotify.pausePlayback(devId)
+        }
+    }
+
+    fun togglePlayPause() {
+        if (_isRemotePlaying.value) {
+            pause()
+        } else {
+            play()
+        }
+    }
+
+    fun clearConnectionSilently() {
+        _connectedDevice.value = null
+        _isConnected.value = false
+        _isRemotePlaying.value = false
+    }
+
     fun disconnect(onResumeLocal: (() -> Unit)? = null) {
+        val devId = _connectedDevice.value?.id
+        _connectedDevice.value = null
+        _isConnected.value = false
+        _isRemotePlaying.value = false
         scope.launch {
             try {
-                Spotify.pausePlayback()
+                Spotify.pausePlayback(devId)
             } catch (e: Exception) {
                 Timber.w(e, "SpotifyConnect: failed to pause remote playback")
             } finally {
-                _connectedDevice.value = null
-                _isConnected.value = false
-                onResumeLocal?.invoke()
+                withContext(Dispatchers.Main) {
+                    onResumeLocal?.invoke()
+                }
             }
         }
     }

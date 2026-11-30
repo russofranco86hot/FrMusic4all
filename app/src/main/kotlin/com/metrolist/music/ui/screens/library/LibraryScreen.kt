@@ -36,6 +36,7 @@ fun LibraryScreen() {
         Row {
             ChipsRow(
                 chips = listOf(
+                    LibraryFilter.DOWNLOADED to stringResource(R.string.downloaded_songs),
                     LibraryFilter.PLAYLISTS to stringResource(R.string.filter_playlists),
                     LibraryFilter.SONGS to stringResource(R.string.filter_songs),
                     LibraryFilter.ALBUMS to stringResource(R.string.filter_albums),
@@ -45,7 +46,11 @@ fun LibraryScreen() {
                 ),
                 currentValue = filterType,
                 onValueUpdate = {
-                    filterType = if (filterType == it) LibraryFilter.LIBRARY else it
+                    if (it == LibraryFilter.DOWNLOADED) {
+                        navController.navigate("auto_playlist/downloaded")
+                    } else {
+                        filterType = if (filterType == it) LibraryFilter.LIBRARY else it
+                    }
                 },
                 modifier = Modifier.weight(1f),
             )
@@ -86,6 +91,12 @@ fun LibraryScreen() {
             LibraryFilter.LOCAL_FILES -> LocalFilesScreen(
                 navController,
                 filterContent,
+            )
+            LibraryFilter.DOWNLOADED -> LibraryMixScreen(
+                navController = navController,
+                filterContent = filterContent,
+                viewType = libraryViewType,
+                onViewTypeChange = { libraryViewType = it },
             )
         }
     }

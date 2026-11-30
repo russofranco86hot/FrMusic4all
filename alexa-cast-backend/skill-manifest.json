@@ -1,0 +1,74 @@
+{
+  "manifest": {
+    "publishingInformation": {
+      "locales": {
+        "es-ES": {
+          "summary": "Reproductor y control remoto FrMusic4all para Amazon Echo",
+          "examplePhrases": [
+            "Alexa, abre FrMusic",
+            "Alexa, reproduce mi música en FrMusic",
+            "Alexa, conecta FrMusic"
+          ],
+          "keywords": [
+            "música",
+            "streaming",
+            "radio",
+            "frmusic4all"
+          ],
+          "name": "FrMusic4all",
+          "description": "Controla y envía música, radios en vivo y playlists desde la app FrMusic4all hacia tus parlantes Amazon Echo."
+        },
+        "es-MX": {
+          "summary": "Reproductor y control remoto FrMusic4all para Amazon Echo",
+          "examplePhrases": [
+            "Alexa, abre FrMusic",
+            "Alexa, reproduce en FrMusic"
+          ],
+          "name": "FrMusic4all",
+          "description": "Controla y envía música desde la app FrMusic4all hacia tus parlantes Amazon Echo."
+        }
+      },
+      "isAvailableWorldwide": true,
+      "testingInstructions": "Vincular cuenta con Login with Amazon y enviar audio desde la app Android FrMusic4all.",
+      "category": "MUSIC_AND_AUDIO",
+      "distributionCountries": []
+    },
+    "apis": {
+      "custom": {
+        "endpoint": {
+          "uri": "https://api.frmusic4all.com/alexa/webhook"
+        },
+        "interfaces": [
+          {
+            "type": "AUDIO_PLAYER"
+          },
+          {
+            "type": "PLAYBACK_CONTROLLER"
+          }
+        ]
+      }
+    },
+    "manifestVersion": "1.0",
+    "permissions": [
+      {
+        "name": "alexa::devices:all:address:full:read"
+      }
+    ],
+    "events": {
+      "endpoint": {
+        "uri": "https://api.frmusic4all.com/alexa/webhook"
+      },
+      "subscriptions": [
+        {
+          "eventName": "SKILL_ENABLED"
+        },
+        {
+          "eventName": "SKILL_DISABLED"
+        },
+        {
+          "eventName": "SKILL_PERMISSION_ACCEPTED"
+        }
+      ]
+    }
+  }
+}

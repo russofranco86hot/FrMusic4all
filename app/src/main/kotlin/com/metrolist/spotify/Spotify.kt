@@ -382,20 +382,216 @@ object Spotify {
         return response
     }
 
+    // ── Spotify Connect internal spclient (connect-state/v1) ─────────────
+    // Uses the Web Player's native spclient + dealer endpoints instead of
+    // api.spotify.com/v1/me/player, which avoids global HTTP 429 rate limits.
+
+    private const val LOCAL_CONTROLLER_ID = "4a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b"
+    private val SPCLIENT_HOSTS = listOf(
+        "https://gue1-spclient.spotify.com",
+        "https://gew1-spclient.spotify.com",
+        "https://gae2-spclient.spotify.com",
+    )
+    private val DEALER_URLS = listOf(
+        "wss://gue1-dealer.spotify.com/?access_token=",
+        "wss://gew1-dealer.spotify.com/?access_token=",
+    )
+
+    @Volatile
+    private var cachedDealerConnId: String? = null
+
+    @Volatile
+    private var cachedDealerToken: String? = null
+
+    private var activeDealerWs: okhttp3.WebSocket? = null
+
+    private val dealerOkHttp by lazy {
+        okhttp3.OkHttpClient.Builder()
+            .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .pingInterval(25, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
+
+    private suspend fun ensureDealerConnectionId(token: String): String? {
+        val existing = cachedDealerConnId
+        if (!existing.isNullOrBlank() && cachedDealerToken == token && activeDealerWs != null) {
+            return existing
+        }
+
+        for (dealerPrefix in DEALER_URLS) {
+            val connId = kotlinx.coroutines.withTimeoutOrNull(4500L) {
+                kotlinx.coroutines.suspendCancellableCoroutine<String?> { cont ->
+                    var resumed = false
+                    val req = okhttp3.Request.Builder()
+                        .url("$dealerPrefix$token")
+                        .header("Origin", "https://open.spotify.com")
+                        .header("User-Agent", randomUserAgent())
+                        .build()
+
+                    val ws = dealerOkHttp.newWebSocket(req, object : okhttp3.WebSocketListener() {
+                        override fun onMessage(webSocket: okhttp3.WebSocket, text: String) {
+                            try {
+                                val msgObj = json.parseToJsonElement(text).jsonObject
+                                val headers = msgObj.obj("headers")
+                                val id = headers?.str("Spotify-Connection-Id")
+                                    ?: headers?.str("spotify-connection-id")
+                                if (!id.isNullOrBlank() && !resumed) {
+                                    resumed = true
+                                    cachedDealerConnId = id
+                                    cachedDealerToken = token
+                                    activeDealerWs = webSocket
+                                    cont.resume(id) {}
+                                }
+                            } catch (_: Exception) {}
+                        }
+
+                        override fun onFailure(
+                            webSocket: okhttp3.WebSocket,
+                            t: Throwable,
+                            response: okhttp3.Response?,
+                        ) {
+                            if (activeDealerWs === webSocket) {
+                                activeDealerWs = null
+                                cachedDealerConnId = null
+                            }
+                            if (!resumed) {
+                                resumed = true
+                                cont.resume(null) {}
+                            }
+                        }
+
+                        override fun onClosed(webSocket: okhttp3.WebSocket, code: Int, reason: String) {
+                            if (activeDealerWs === webSocket) {
+                                activeDealerWs = null
+                                cachedDealerConnId = null
+                            }
+                        }
+                    })
+
+                    cont.invokeOnCancellation {
+                        if (!resumed) ws.cancel()
+                    }
+                }
+            }
+            if (!connId.isNullOrBlank()) return connId
+        }
+        return null
+    }
+
     /**
-     * Get available Spotify Connect devices (Amazon Echo, Alexa groups, speakers, etc.)
+     * Get available Spotify Connect devices (Amazon Echo, Alexa Multi-Room groups, speakers, etc.)
+     * using Spotify's internal `connect-state/v1/devices` cluster endpoint (never hits api.spotify.com 429).
      */
     suspend fun getAvailableDevices(): Result<List<SpotifyDevice>> =
         runCatching {
-            val response: SpotifyDevicesResponse = authenticatedGet("me/player/devices")
+            val token = accessToken ?: throw SpotifyException(401, "Not authenticated")
+            val connId = ensureDealerConnectionId(token)
+
+            if (!connId.isNullOrBlank()) {
+                val putBody = buildJsonObject {
+                    put("member_type", "CONNECT_STATE")
+                    putJsonObject("device") {
+                        putJsonObject("device_info") {
+                            putJsonObject("capabilities") {
+                                put("can_be_player", false)
+                                put("hidden", true)
+                                put("needs_full_player_state", true)
+                            }
+                        }
+                    }
+                }.toString()
+
+                for (spHost in SPCLIENT_HOSTS) {
+                    try {
+                        val response = gqlClient.put("$spHost/connect-state/v1/devices/hobs_$LOCAL_CONTROLLER_ID") {
+                            header("Authorization", "Bearer $token")
+                            header("X-Spotify-Connection-Id", connId)
+                            setBody(TextContent(putBody, ContentType.Application.Json))
+                        }
+                        if (response.status.value in 200..299) {
+                            val clusterJson = json.parseToJsonElement(response.bodyAsText()).jsonObject
+                            val activeId = clusterJson.str("active_device_id")
+                            val devicesObj = clusterJson.obj("devices")
+                            if (devicesObj != null) {
+                                val list = mutableListOf<SpotifyDevice>()
+                                for ((devKey, devElem) in devicesObj) {
+                                    val devObj = try { devElem.jsonObject } catch (_: Exception) { null } ?: continue
+                                    val devId = devObj.str("device_id") ?: devKey
+                                    if (devId == LOCAL_CONTROLLER_ID || devId.endsWith(LOCAL_CONTROLLER_ID)) continue
+                                    val name = devObj.str("name") ?: continue
+                                    val rawType = devObj.str("device_type") ?: "SPEAKER"
+                                    val normalizedType = when {
+                                        rawType.equals("CAST_GROUP", ignoreCase = true) ||
+                                        rawType.equals("CASTGROUP", ignoreCase = true) ||
+                                        rawType.equals("AVR", ignoreCase = true) -> "CastGroup"
+                                        rawType.equals("COMPUTER", ignoreCase = true) -> "Computer"
+                                        rawType.equals("SMARTPHONE", ignoreCase = true) -> "Smartphone"
+                                        rawType.equals("TV", ignoreCase = true) -> "TV"
+                                        else -> "Speaker"
+                                    }
+                                    val rawVol = devObj.int("volume") ?: 32768
+                                    val volPct = ((rawVol.toLong() * 100L) / 65535L).toInt().coerceIn(0, 100)
+                                    val caps = devObj.obj("capabilities")
+                                    val supportsVol = caps?.str("supports_volume") != "false" && caps?.str("disable_volume") != "true"
+
+                                    list.add(
+                                        SpotifyDevice(
+                                            id = devId,
+                                            name = name,
+                                            type = normalizedType,
+                                            isActive = (devId == activeId),
+                                            isRestricted = false,
+                                            volumePercent = volPct,
+                                            supportsVolume = supportsVol,
+                                        )
+                                    )
+                                }
+                                log("D", "spclient connect-state returned ${list.size} devices")
+                                return@runCatching list
+                            }
+                        }
+                    } catch (e: Exception) {
+                        log("W", "spclient getAvailableDevices failed on $spHost: ${e.message}")
+                    }
+                }
+            }
+
+            // Fallback to REST (failFastOn429 = true so it never blocks)
+            val response: SpotifyDevicesResponse = authenticatedGet("me/player/devices", failFastOn429 = true)
             response.devices
         }
 
     /**
-     * Transfer playback to a Spotify Connect device (Echo, smart speaker, etc.)
+     * Transfer playback to a Spotify Connect device (Echo, Multi-Room speaker group, etc.)
+     * using `spclient/connect-state/v1/connect/transfer` (avoids api.spotify.com 429).
      */
     suspend fun transferPlayback(deviceId: String, play: Boolean = true): Result<Unit> =
         runCatching {
+            val token = accessToken ?: throw SpotifyException(401, "Not authenticated")
+            val spBody = buildJsonObject {
+                putJsonObject("transfer_options") {
+                    put("restore_paused", if (play) "resume" else "restore")
+                }
+            }.toString()
+
+            for (spHost in SPCLIENT_HOSTS) {
+                try {
+                    val response = gqlClient.post(
+                        "$spHost/connect-state/v1/connect/transfer/from/$LOCAL_CONTROLLER_ID/to/$deviceId"
+                    ) {
+                        header("Authorization", "Bearer $token")
+                        setBody(TextContent(spBody, ContentType.Application.Json))
+                    }
+                    log("D", "spclient transferPlayback ($spHost) -> ${response.status.value}")
+                    if (response.status.value in 200..299) {
+                        return@runCatching Unit
+                    }
+                } catch (e: Exception) {
+                    log("W", "spclient transferPlayback failed on $spHost: ${e.message}")
+                }
+            }
+
             val body = buildJsonObject {
                 putJsonArray("device_ids") { add(deviceId) }
                 put("play", play)
@@ -405,10 +601,72 @@ object Spotify {
         }
 
     /**
-     * Play a specific track on a Spotify Connect device
+     * Play a specific track on a Spotify Connect device using `spclient/connect-state/v1/player/command`
+     * (avoids api.spotify.com 429).
      */
     suspend fun playTrackOnDevice(deviceId: String, trackUri: String): Result<Unit> =
         runCatching {
+            val token = accessToken ?: throw SpotifyException(401, "Not authenticated")
+            val spCommandBody = buildJsonObject {
+                putJsonObject("command") {
+                    put("endpoint", "play")
+                    putJsonObject("context") {
+                        put("uri", trackUri)
+                        put("url", "context://$trackUri")
+                        putJsonArray("pages") {
+                            add(
+                                buildJsonObject {
+                                    putJsonArray("items") {
+                                        add(
+                                            buildJsonObject {
+                                                put("uri", trackUri)
+                                                put("uid", "track_0")
+                                            }
+                                        )
+                                    }
+                                }
+                            )
+                        }
+                        putJsonObject("metadata") {}
+                    }
+                    putJsonObject("play_origin") {
+                        put("feature_identifier", "harmony")
+                        put("feature_version", "4.11.0-af0ef98")
+                    }
+                    putJsonObject("options") {
+                        put("license", "on-demand")
+                        putJsonObject("skip_to") {
+                            put("track_uri", trackUri)
+                            put("track_uid", "track_0")
+                            put("track_index", 0)
+                        }
+                        putJsonObject("player_options_override") {
+                            put("paused", false)
+                            put("repeating_track", false)
+                            put("repeating_context", false)
+                            put("shuffling_context", false)
+                        }
+                    }
+                }
+            }.toString()
+
+            for (spHost in SPCLIENT_HOSTS) {
+                try {
+                    val response = gqlClient.post(
+                        "$spHost/connect-state/v1/player/command/from/$LOCAL_CONTROLLER_ID/to/$deviceId"
+                    ) {
+                        header("Authorization", "Bearer $token")
+                        setBody(TextContent(spCommandBody, ContentType.Application.Json))
+                    }
+                    log("D", "spclient playTrackOnDevice ($spHost) -> ${response.status.value}")
+                    if (response.status.value in 200..299) {
+                        return@runCatching Unit
+                    }
+                } catch (e: Exception) {
+                    log("W", "spclient playTrackOnDevice failed on $spHost: ${e.message}")
+                }
+            }
+
             val body = buildJsonObject {
                 putJsonArray("uris") { add(trackUri) }
             }.toString()
@@ -419,11 +677,58 @@ object Spotify {
         }
 
     /**
-     * Pause playback on active Spotify Connect device
+     * Pause playback on active Spotify Connect device via spclient
      */
-    suspend fun pausePlayback(): Result<Unit> =
+    suspend fun pausePlayback(deviceId: String? = null): Result<Unit> =
         runCatching {
+            val token = accessToken ?: throw SpotifyException(401, "Not authenticated")
+            if (!deviceId.isNullOrBlank()) {
+                val pauseBody = buildJsonObject {
+                    putJsonObject("command") {
+                        put("endpoint", "pause")
+                    }
+                }.toString()
+                for (spHost in SPCLIENT_HOSTS) {
+                    try {
+                        val response = gqlClient.post(
+                            "$spHost/connect-state/v1/player/command/from/$LOCAL_CONTROLLER_ID/to/$deviceId"
+                        ) {
+                            header("Authorization", "Bearer $token")
+                            setBody(TextContent(pauseBody, ContentType.Application.Json))
+                        }
+                        if (response.status.value in 200..299) return@runCatching Unit
+                    } catch (_: Exception) {}
+                }
+            }
             authenticatedPut("me/player/pause")
+            Unit
+        }
+
+    /**
+     * Resume playback on active Spotify Connect device via spclient
+     */
+    suspend fun resumePlayback(deviceId: String? = null): Result<Unit> =
+        runCatching {
+            val token = accessToken ?: throw SpotifyException(401, "Not authenticated")
+            if (!deviceId.isNullOrBlank()) {
+                val resumeBody = buildJsonObject {
+                    putJsonObject("command") {
+                        put("endpoint", "resume")
+                    }
+                }.toString()
+                for (spHost in SPCLIENT_HOSTS) {
+                    try {
+                        val response = gqlClient.post(
+                            "$spHost/connect-state/v1/player/command/from/$LOCAL_CONTROLLER_ID/to/$deviceId"
+                        ) {
+                            header("Authorization", "Bearer $token")
+                            setBody(TextContent(resumeBody, ContentType.Application.Json))
+                        }
+                        if (response.status.value in 200..299) return@runCatching Unit
+                    } catch (_: Exception) {}
+                }
+            }
+            authenticatedPut("me/player/play")
             Unit
         }
 

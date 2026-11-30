@@ -5,8 +5,12 @@
 
 package com.metrolist.music.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -70,6 +74,14 @@ class CrashActivity : ComponentActivity() {
         }
     }
     
+    private fun copyCrashLogToClipboard(crashLog: String) {
+        try {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Crash Log", crashLog))
+            Toast.makeText(this, "Registro copiado al portapapeles", Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {}
+    }
+
     private fun shareCrashLog(crashLog: String) {
         try {
             // Create crash log file
@@ -93,15 +105,27 @@ class CrashActivity : ComponentActivity() {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             
-            startActivity(Intent.createChooser(shareIntent, getString(R.string.crash_share_title)))
+            if (shareIntent.resolveActivity(packageManager) != null) {
+                startActivity(Intent.createChooser(shareIntent, getString(R.string.crash_share_title)))
+            } else {
+                copyCrashLogToClipboard(crashLog)
+            }
         } catch (e: Exception) {
             // Fallback to simple text share if file sharing fails
-            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, crashLog)
-                putExtra(Intent.EXTRA_SUBJECT, getString(R.string.crash_report_subject))
+            try {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, crashLog)
+                    putExtra(Intent.EXTRA_SUBJECT, getString(R.string.crash_report_subject))
+                }
+                if (shareIntent.resolveActivity(packageManager) != null) {
+                    startActivity(Intent.createChooser(shareIntent, getString(R.string.crash_share_title)))
+                } else {
+                    copyCrashLogToClipboard(crashLog)
+                }
+            } catch (e2: Exception) {
+                copyCrashLogToClipboard(crashLog)
             }
-            startActivity(Intent.createChooser(shareIntent, getString(R.string.crash_share_title)))
         }
     }
 }
@@ -125,6 +149,16 @@ fun CrashScreen(
                     ) 
                 },
                 actions = {
+                    IconButton(onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Crash Log", crashLog))
+                        Toast.makeText(context, "Registro copiado al portapapeles", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Icon(
+                            painter = painterResource(R.drawable.content_copy),
+                            contentDescription = stringResource(R.string.copy)
+                        )
+                    }
                     IconButton(onClick = onClose) {
                         Icon(
                             painter = painterResource(R.drawable.close),

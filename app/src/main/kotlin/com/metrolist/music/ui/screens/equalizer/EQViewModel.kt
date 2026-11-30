@@ -83,6 +83,14 @@ class EQViewModel @Inject constructor(
     /**
      * Clear error message
      */
+    fun getProfileForDevice(deviceName: String): String? {
+        return eqProfileRepository.getProfileForDevice(deviceName)
+    }
+
+    fun setProfileForDevice(deviceName: String, profileId: String?) {
+        eqProfileRepository.setProfileForDevice(deviceName, profileId)
+    }
+
     fun clearError() {
         _state.update { it.copy(error = null) }
     }

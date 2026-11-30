@@ -893,15 +893,7 @@ fun Queue(
                                                         onCheckedChange(window.mediaItem.mediaId !in selection)
                                                     } else if (!isListenTogetherGuest) {
                                                         if (index == currentWindowIndex) {
-                                                            if (isCasting) {
-                                                                if (castIsPlaying) {
-                                                                    castHandler?.pause()
-                                                                } else {
-                                                                    castHandler?.play()
-                                                                }
-                                                            } else {
-                                                                playerConnection.togglePlayPause()
-                                                            }
+                                                            playerConnection.togglePlayPause()
                                                         } else {
                                                             if (isCasting) {
                                                                 val mediaId = window.mediaItem.mediaId

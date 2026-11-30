@@ -1,6 +1,7 @@
 package com.metrolist.music.utils.potoken
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.webkit.CookieManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -15,7 +16,8 @@ class PoTokenGenerator(context: Context) {
     private val TAG = "PoTokenGenerator"
     private val applicationContext = context.applicationContext
 
-    private val webViewSupported by lazy { runCatching { CookieManager.getInstance() }.isSuccess }
+    private val isWatch by lazy { applicationContext.packageManager.hasSystemFeature(PackageManager.FEATURE_WATCH) }
+    private val webViewSupported by lazy { !isWatch && runCatching { CookieManager.getInstance() }.isSuccess }
     private var webViewBadImpl = false // whether the system has a bad WebView implementation
 
     private val webPoTokenGenLock = Mutex()
@@ -24,9 +26,8 @@ class PoTokenGenerator(context: Context) {
     private var webPoTokenGenerator: PoTokenWebView? = null
 
     suspend fun getWebClientPoToken(videoId: String, sessionId: String): PoTokenResult? {
-        Timber.tag(TAG).d("WebView state: supported=$webViewSupported, badImpl=$webViewBadImpl")
-        if (!webViewSupported || webViewBadImpl) {
-            Timber.tag(TAG).d("WebView not available: supported=$webViewSupported, badImpl=$webViewBadImpl")
+        if (isWatch || !webViewSupported || webViewBadImpl) {
+            Timber.tag(TAG).d("WebView not available or watch device: isWatch=$isWatch, supported=$webViewSupported, badImpl=$webViewBadImpl")
             return null
         }
 

@@ -8,7 +8,9 @@ package com.metrolist.music.ui.player
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -196,6 +198,7 @@ fun PlaybackError(
                 onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     clipboard.setPrimaryClip(ClipData.newPlainText("Metrolist Playback Error", errorReport))
+                    Toast.makeText(context, "Registro copiado al portapapeles", Toast.LENGTH_SHORT).show()
                 },
                 shape = RoundedCornerShape(20.dp),
             ) {
@@ -206,6 +209,37 @@ fun PlaybackError(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(text = stringResource(R.string.copy))
+            }
+
+            OutlinedButton(
+                onClick = {
+                    try {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, errorReport)
+                        }
+                        if (shareIntent.resolveActivity(context.packageManager) != null) {
+                            context.startActivity(Intent.createChooser(shareIntent, "Compartir registro"))
+                        } else {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Metrolist Playback Error", errorReport))
+                            Toast.makeText(context, "Registro copiado al portapapeles", Toast.LENGTH_SHORT).show()
+                        }
+                    } catch (_: Exception) {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Metrolist Playback Error", errorReport))
+                        Toast.makeText(context, "Registro copiado al portapapeles", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                shape = RoundedCornerShape(20.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.share),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(text = stringResource(R.string.share))
             }
         }
     }

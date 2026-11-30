@@ -319,11 +319,12 @@ fun LiveSpeechTranscriberView(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (lines.isNotEmpty()) {
+                    val fullTranscription = (lines + listOfNotNull(partial.takeIf { it.isNotBlank() })).joinToString("\n")
+                    if (fullTranscription.isNotBlank()) {
                         IconButton(
                             onClick = {
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                val clip = ClipData.newPlainText("Transcripción FrMusic4all", lines.joinToString("\n"))
+                                val clip = ClipData.newPlainText("Transcripción FrMusic4all", fullTranscription)
                                 clipboard.setPrimaryClip(clip)
                                 Toast.makeText(context, "Texto copiado al portapapeles", Toast.LENGTH_SHORT).show()
                             },
@@ -341,11 +342,16 @@ fun LiveSpeechTranscriberView(
                             onClick = {
                                 val sendIntent = Intent().apply {
                                     action = Intent.ACTION_SEND
-                                    putExtra(Intent.EXTRA_TEXT, lines.joinToString("\n"))
+                                    putExtra(Intent.EXTRA_TEXT, fullTranscription)
                                     type = "text/plain"
                                 }
-                                val shareIntent = Intent.createChooser(sendIntent, "Compartir transcripción")
-                                context.startActivity(shareIntent)
+                                if (sendIntent.resolveActivity(context.packageManager) != null) {
+                                    context.startActivity(Intent.createChooser(sendIntent, "Compartir transcripción"))
+                                } else {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("Transcripción FrMusic4all", fullTranscription))
+                                    Toast.makeText(context, "Texto copiado al portapapeles", Toast.LENGTH_SHORT).show()
+                                }
                             },
                             modifier = Modifier.size(32.dp),
                         ) {
@@ -379,117 +385,137 @@ fun LiveSpeechTranscriberView(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
-            if (lines.isEmpty() && partial.isBlank() && isListening) {
-                // Interactive waiting state with sound level visualizer
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
+            // Status & visualizer header card
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(24.dp),
+                    val micScale = 1f + (soundLevel * 0.35f)
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .scale(micScale)
+                            .background(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        val micScale = 1f + (soundLevel * 0.4f)
-                        Box(
-                            modifier = Modifier
-                                .size(72.dp)
-                                .scale(micScale)
-                                .background(
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                                    shape = CircleShape,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_mic_wave),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(36.dp),
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Icon(
+                            painter = painterResource(R.drawable.ic_mic_wave),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (inputMode == AudioInputMode.INTERNAL) "Audio del streaming" else "Micrófono del celular",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        if (currentStatus.isNotBlank()) {
-                            Text(
-                                text = currentStatus,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                textAlign = TextAlign.Center,
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                        }
-                        if (lastErrorMessage != null) {
-                            Text(
-                                text = "Aviso: ${lastErrorMessage!!}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                                textAlign = TextAlign.Center,
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                        }
                         Text(
-                            text = if (inputMode == AudioInputMode.INTERNAL) {
-                                "Capturando y reconociendo directamente la voz del streaming/radio en ${selectedLanguage.displayName} (${selectedLanguage.flag}). Reproduce una señal que contenga locución o diálogo."
-                            } else {
-                                "Esperando voz en ${selectedLanguage.displayName} (${selectedLanguage.flag}). Mantén buen volumen o habla cerca del micrófono para evitar que la cancelación de ruido filtre el sonido."
-                            },
+                            text = if (lastErrorMessage != null) "Aviso: $lastErrorMessage" else currentStatus.ifBlank { if (isListening) "Escuchando..." else "Pausado" },
                             style = MaterialTheme.typography.bodySmall,
-                            textAlign = TextAlign.Center,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (lastErrorMessage != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
                         )
                     }
                 }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+            }
+
+            if (lastErrorMessage?.contains("Google") == true || currentStatus.contains("no respondió")) {
+                Spacer(modifier = Modifier.height(4.dp))
+                OutlinedButton(
+                    onClick = {
+                        try {
+                            val intent = Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS)
+                            context.startActivity(intent)
+                        } catch (_: Exception) {
+                            val intent = Intent(android.provider.Settings.ACTION_SETTINGS)
+                            context.startActivity(intent)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(34.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 ) {
-                    items(lines) { line ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                            modifier = Modifier.fillMaxWidth(),
+                    Text("Configurar servicio de voz en Ajustes", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Transcription history and live partials (Always visible)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (lines.isEmpty() && partial.isBlank()) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 36.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = line,
-                                style = MaterialTheme.typography.titleMedium.copy(lineHeight = 28.sp),
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(14.dp),
+                                text = when {
+                                    !isListening -> "Presiona el botón del micrófono abajo para iniciar la transcripción."
+                                    inputMode == AudioInputMode.INTERNAL -> "Esperando diálogo en ${selectedLanguage.displayName} (${selectedLanguage.flag})...\n(Reproduce por altavoz a volumen moderado para que el micrófono capte la locución con claridad)"
+                                    else -> "Esperando voz en ${selectedLanguage.displayName} (${selectedLanguage.flag})..."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
+                }
 
-                    if (partial.isNotBlank()) {
-                        item {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = "… $partial",
-                                    style = MaterialTheme.typography.titleMedium.copy(lineHeight = 28.sp),
-                                    fontWeight = FontWeight.Normal,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(14.dp),
-                                )
-                            }
+                items(lines) { line ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = line,
+                            style = MaterialTheme.typography.titleMedium.copy(lineHeight = 28.sp),
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(14.dp),
+                        )
+                    }
+                }
+
+                if (partial.isNotBlank()) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "… $partial",
+                                style = MaterialTheme.typography.titleMedium.copy(lineHeight = 28.sp),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(14.dp),
+                            )
                         }
                     }
                 }

@@ -5,13 +5,12 @@
 
 package com.metrolist.music.lyrics
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.media.AudioFormat
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.ParcelFileDescriptor
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -20,12 +19,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import timber.log.Timber
-import java.io.OutputStream
 import java.lang.ref.WeakReference
 import java.nio.ByteBuffer
-import java.util.Locale
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
+import java.nio.ByteOrder
 
 enum class TranscriberLanguage(val code: String, val displayName: String, val flag: String) {
     SPANISH("es-419", "Español", "🇪🇸"),
@@ -76,15 +72,27 @@ object LiveSpeechTranscriber {
 
     private var currentLanguageTag: String? = null
     private var consecutiveErrors = 0
+    private var watchdogCount = 0
+    private var hasSuccessfullyRecognized = false
 
-    // Audio pipe for direct stream injection (API 33+ or compatible recognizers)
-    private var audioPipeRead: ParcelFileDescriptor? = null
-    private var audioPipeWrite: ParcelFileDescriptor? = null
-    private var pipeOutputStream: OutputStream? = null
-
-    private val audioWriteQueue = LinkedBlockingQueue<ByteArray>(25)
-    @Volatile private var isWriterRunning = false
-    private var writerThread: Thread? = null
+    private val watchdogRunnable = Runnable {
+        if (shouldKeepListening && (_currentStatus.value == "Iniciando servicio de voz..." || _currentStatus.value.startsWith("Reconectando"))) {
+            watchdogCount++
+            Timber.w("LiveSpeech: recognizer initialization timed out (attempt $watchdogCount)")
+            if (watchdogCount >= 3 && !hasSuccessfullyRecognized) {
+                _isListening.value = false
+                shouldKeepListening = false
+                _currentStatus.value = "El servicio de voz del sistema no respondió."
+                _lastErrorMessage.value = "Verifica que la app de Google o el reconocimiento por voz esté activado en el dispositivo."
+                try {
+                    recognizer?.cancel()
+                } catch (_: Exception) {}
+                return@Runnable
+            }
+            _currentStatus.value = "Reconectando servicio de voz..."
+            recreateRecognizer()
+        }
+    }
 
     fun getErrorMessage(error: Int): String = when (error) {
         SpeechRecognizer.ERROR_AUDIO -> "Error de captura de audio (3)"
@@ -104,46 +112,27 @@ object LiveSpeechTranscriber {
     }
 
     private fun createRecognizer(ctx: Context): SpeechRecognizer {
-        return try {
-            val googleComponent = android.content.ComponentName(
-                "com.google.android.googlequicksearchbox",
-                "com.google.android.voicesearch.serviceapi.GoogleRecognitionService"
-            )
-            SpeechRecognizer.createSpeechRecognizer(ctx, googleComponent)
-        } catch (_: Exception) {
-            SpeechRecognizer.createSpeechRecognizer(ctx)
-        }
-    }
-
-    private fun startPipeWriter() {
-        stopPipeWriter()
-        isWriterRunning = true
-        writerThread = Thread({
-            while (isWriterRunning && shouldKeepListening) {
-                try {
-                    val chunk = audioWriteQueue.poll(100, TimeUnit.MILLISECONDS) ?: continue
-                    val stream = pipeOutputStream
-                    if (stream != null) {
-                        stream.write(chunk)
-                        stream.flush()
-                    }
-                } catch (e: Exception) {
-                    // Pipe closed, broken or cancelled
-                }
-            }
-        }, "LiveTranscriber-PipeWriter").apply {
-            isDaemon = true
-            start()
-        }
-    }
-
-    private fun stopPipeWriter() {
-        isWriterRunning = false
         try {
-            writerThread?.interrupt()
-        } catch (_: Exception) {}
-        writerThread = null
-        audioWriteQueue.clear()
+            val intent = Intent(android.speech.RecognitionService.SERVICE_INTERFACE)
+            val services = ctx.packageManager.queryIntentServices(intent, 0)
+            val googleService = services.firstOrNull { 
+                it.serviceInfo.packageName.contains("google", ignoreCase = true) 
+            }?.serviceInfo
+            if (googleService != null) {
+                val comp = ComponentName(googleService.packageName, googleService.name)
+                Timber.i("LiveSpeech: using Google recognition service: $comp")
+                return SpeechRecognizer.createSpeechRecognizer(ctx, comp)
+            }
+            val firstService = services.firstOrNull()?.serviceInfo
+            if (firstService != null && !SpeechRecognizer.isRecognitionAvailable(ctx)) {
+                val comp = ComponentName(firstService.packageName, firstService.name)
+                Timber.i("LiveSpeech: binding to discovered service: $comp")
+                return SpeechRecognizer.createSpeechRecognizer(ctx, comp)
+            }
+        } catch (e: Exception) {
+            Timber.w(e, "LiveSpeech: service discovery failed")
+        }
+        return SpeechRecognizer.createSpeechRecognizer(ctx)
     }
 
     fun setLanguage(lang: TranscriberLanguage) {
@@ -166,13 +155,7 @@ object LiveSpeechTranscriber {
         mainHandler.post {
             try {
                 recognizer?.cancel()
-                recognizer?.destroy()
-                recognizer = null
-                closePipes()
-                val ctx = activeContextRef?.get() ?: appContext ?: return@post
-                recognizer = createRecognizer(ctx).apply {
-                    setRecognitionListener(listener)
-                }
+                _currentStatus.value = "Iniciando servicio de voz..."
                 startListeningInternal(currentLanguageTag)
             } catch (e: Exception) {
                 recreateRecognizer()
@@ -183,11 +166,12 @@ object LiveSpeechTranscriber {
     fun feedPlaybackPcm(buffer: ByteBuffer, sampleRate: Int, channelCount: Int) {
         if (!shouldKeepListening) return
         try {
+            buffer.order(ByteOrder.LITTLE_ENDIAN)
             val pos = buffer.position()
             val remaining = buffer.remaining()
             if (remaining < 4) return
 
-            // 1. Calculate sound level from playback samples
+            // Calculate sound level for visualizer from playback samples
             var sum = 0.0
             val checkSamples = (remaining / 2).coerceAtMost(400)
             for (i in 0 until checkSamples) {
@@ -197,56 +181,28 @@ object LiveSpeechTranscriber {
                     sum += (s * s)
                 }
             }
-            if (checkSamples > 0) {
+            if (checkSamples > 0 && _inputMode.value == AudioInputMode.INTERNAL) {
                 val rms = Math.sqrt(sum / checkSamples)
                 val normalized = (rms / 28000.0).toFloat().coerceIn(0f, 1f)
                 _soundLevel.value = normalized
             }
-
-            // 2. If internal stream mode is active, downsample to 16kHz mono and feed to non-blocking queue
-            if (_inputMode.value == AudioInputMode.INTERNAL && pipeOutputStream != null) {
-                val ratio = sampleRate.toDouble() / 16000.0
-                val frameBytes = channelCount * 2
-                val totalFrames = remaining / frameBytes
-                val outSamples = (totalFrames / ratio).toInt()
-                if (outSamples > 0) {
-                    val outBytes = ByteArray(outSamples * 2)
-                    var outIdx = 0
-                    var inPos = 0.0
-                    val limit = buffer.limit()
-                    while (inPos < totalFrames && outIdx + 2 <= outBytes.size) {
-                        val f = inPos.toInt()
-                        val fPos = pos + f * frameBytes
-                        if (fPos + 2 <= limit) {
-                            val sL = buffer.getShort(fPos)
-                            val sR = if (channelCount > 1 && fPos + 4 <= limit) buffer.getShort(fPos + 2) else sL
-                            val mono = ((sL.toInt() + sR.toInt()) / 2).toShort()
-                            outBytes[outIdx++] = (mono.toInt() and 0xFF).toByte()
-                            outBytes[outIdx++] = ((mono.toInt() shr 8) and 0xFF).toByte()
-                        }
-                        inPos += ratio
-                    }
-                    if (outIdx > 0) {
-                        val finalBytes = if (outIdx == outBytes.size) outBytes else outBytes.copyOf(outIdx)
-                        audioWriteQueue.offer(finalBytes) // Non-blocking: drops if queue full
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            // Buffer or math error
-        }
+        } catch (_: Exception) {}
     }
 
     private val listener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {
             Timber.d("LiveSpeech: ready for speech")
+            mainHandler.removeCallbacks(watchdogRunnable)
             _isListening.value = true
             _currentStatus.value = "Escuchando voz..."
             consecutiveErrors = 0
+            watchdogCount = 0
+            hasSuccessfullyRecognized = true
         }
 
         override fun onBeginningOfSpeech() {
             Timber.d("LiveSpeech: beginning of speech")
+            mainHandler.removeCallbacks(watchdogRunnable)
             _currentStatus.value = "Voz detectada, procesando..."
         }
 
@@ -265,6 +221,7 @@ object LiveSpeechTranscriber {
         }
 
         override fun onError(error: Int) {
+            mainHandler.removeCallbacks(watchdogRunnable)
             val msg = getErrorMessage(error)
             Timber.w("LiveSpeech: recognition error: $error ($msg)")
             _lastErrorMessage.value = msg
@@ -282,26 +239,61 @@ object LiveSpeechTranscriber {
             }
 
             consecutiveErrors++
-            _currentStatus.value = "Reanudando... ($msg)"
 
-            val delayMs = if (consecutiveErrors > 2) 500L else 200L
-            mainHandler.postDelayed({
-                if (shouldKeepListening) {
-                    try {
-                        recognizer?.cancel()
-                    } catch (_: Exception) {}
-
-                    if (consecutiveErrors > 2) {
-                        recreateRecognizer()
-                    } else {
-                        startListeningInternal(currentLanguageTag)
-                    }
+            when (error) {
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                    // Normal pauses between sentences; restart cleanly without destroying recognizer
+                    _currentStatus.value = "Escuchando voz..."
+                    consecutiveErrors = 0
+                    mainHandler.postDelayed({
+                        if (shouldKeepListening) {
+                            startListeningInternal(currentLanguageTag)
+                        }
+                    }, 250L)
                 }
-            }, delayMs)
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
+                    _currentStatus.value = "Servicio ocupado, reanudando..."
+                    mainHandler.postDelayed({
+                        if (shouldKeepListening) {
+                            startListeningInternal(currentLanguageTag)
+                        }
+                    }, 400L)
+                }
+                SpeechRecognizer.ERROR_CLIENT -> {
+                    consecutiveErrors++
+                    _currentStatus.value = "Reanudando escucha..."
+                    val delayMs = if (consecutiveErrors > 3) 800L else 350L
+                    mainHandler.postDelayed({
+                        if (shouldKeepListening) {
+                            if (consecutiveErrors > 3) {
+                                recreateRecognizer()
+                            } else {
+                                startListeningInternal(currentLanguageTag)
+                            }
+                        }
+                    }, delayMs)
+                }
+                else -> {
+                    consecutiveErrors++
+                    _currentStatus.value = "Reanudando... ($msg)"
+                    val delayMs = if (consecutiveErrors > 3) 1000L else 400L
+                    mainHandler.postDelayed({
+                        if (shouldKeepListening) {
+                            if (consecutiveErrors > 3) {
+                                recreateRecognizer()
+                            } else {
+                                startListeningInternal(currentLanguageTag)
+                            }
+                        }
+                    }, delayMs)
+                }
+            }
         }
 
         override fun onResults(results: Bundle?) {
+            mainHandler.removeCallbacks(watchdogRunnable)
             consecutiveErrors = 0
+            hasSuccessfullyRecognized = true
             val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
             val recognizedText = matches?.firstOrNull()?.trim().orEmpty()
             if (recognizedText.isNotBlank()) {
@@ -311,17 +303,14 @@ object LiveSpeechTranscriber {
                 _lastErrorMessage.value = null
             }
             _currentPartialText.value = ""
-            _currentStatus.value = "Escuchando..."
+            _currentStatus.value = "Escuchando voz..."
 
             if (shouldKeepListening) {
                 mainHandler.postDelayed({
                     if (shouldKeepListening) {
-                        try {
-                            recognizer?.cancel()
-                        } catch (_: Exception) {}
                         startListeningInternal(currentLanguageTag)
                     }
-                }, 150)
+                }, 250L)
             } else {
                 _isListening.value = false
             }
@@ -356,11 +345,12 @@ object LiveSpeechTranscriber {
         _currentStatus.value = "Iniciando servicio de voz..."
         _lastErrorMessage.value = null
         consecutiveErrors = 0
+        watchdogCount = 0
+        hasSuccessfullyRecognized = false
 
         mainHandler.post {
             try {
                 recognizer?.destroy()
-                closePipes()
                 val newRecognizer = createRecognizer(context).apply {
                     setRecognitionListener(listener)
                 }
@@ -397,39 +387,22 @@ object LiveSpeechTranscriber {
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang)
-            // Use Int, not Long, to avoid ClassCastException in Android recognition service
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 5000)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2500)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 10000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
             appContext?.packageName?.let { pkg ->
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, pkg)
-            }
-
-            // Setup audio pipe for internal stream mode
-            if (_inputMode.value == AudioInputMode.INTERNAL) {
-                try {
-                    closePipes()
-                    val pipe = ParcelFileDescriptor.createPipe()
-                    audioPipeRead = pipe[0]
-                    audioPipeWrite = pipe[1]
-                    pipeOutputStream = ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])
-                    startPipeWriter()
-
-                    putExtra("android.speech.extra.AUDIO_SOURCE", pipe[0])
-                    putExtra("android.speech.extra.AUDIO_SOURCE_CHANNEL_COUNT", 1)
-                    putExtra("android.speech.extra.AUDIO_SOURCE_ENCODING", AudioFormat.ENCODING_PCM_16BIT)
-                    putExtra("android.speech.extra.AUDIO_SOURCE_SAMPLING_RATE", 16000)
-                } catch (e: Exception) {
-                    Timber.w(e, "LiveSpeech: could not create pipe for internal audio")
-                }
             }
         }
 
         try {
+            mainHandler.removeCallbacks(watchdogRunnable)
+            mainHandler.postDelayed(watchdogRunnable, 4000L)
             rec.startListening(intent)
             _isListening.value = true
         } catch (e: Exception) {
             Timber.e(e, "LiveSpeech: startListening failed")
+            mainHandler.removeCallbacks(watchdogRunnable)
             recreateRecognizer()
         }
     }
@@ -440,7 +413,6 @@ object LiveSpeechTranscriber {
             try {
                 recognizer?.destroy()
                 recognizer = null
-                closePipes()
                 val ctx = activeContextRef?.get() ?: appContext ?: return@post
                 recognizer = createRecognizer(ctx).apply {
                     setRecognitionListener(listener)
@@ -452,16 +424,6 @@ object LiveSpeechTranscriber {
         }
     }
 
-    private fun closePipes() {
-        stopPipeWriter()
-        try { pipeOutputStream?.close() } catch (_: Exception) {}
-        try { audioPipeWrite?.close() } catch (_: Exception) {}
-        try { audioPipeRead?.close() } catch (_: Exception) {}
-        pipeOutputStream = null
-        audioPipeWrite = null
-        audioPipeRead = null
-    }
-
     fun stop() {
         shouldKeepListening = false
         _isListening.value = false
@@ -469,7 +431,7 @@ object LiveSpeechTranscriber {
         _soundLevel.value = 0f
         _currentStatus.value = "Detenido"
         consecutiveErrors = 0
-        closePipes()
+        mainHandler.removeCallbacks(watchdogRunnable)
         mainHandler.post {
             try {
                 recognizer?.stopListening()

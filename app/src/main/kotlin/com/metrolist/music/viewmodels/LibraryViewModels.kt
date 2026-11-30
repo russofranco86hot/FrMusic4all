@@ -378,6 +378,11 @@ constructor(
         }
     }
 
+    val downloadedSongs =
+        database
+            .downloadedSongs(SongSortType.CREATE_DATE, true)
+            .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
     val topValue =
         context.dataStore.data
             .map { it[TopSize] ?: "50" }

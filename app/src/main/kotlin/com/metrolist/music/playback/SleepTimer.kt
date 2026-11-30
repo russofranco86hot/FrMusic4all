@@ -36,6 +36,7 @@ class SleepTimer(
     private val scope: CoroutineScope,
     var player: Player,
     private val onVolumeMultiplierChanged: (Float) -> Unit = {},
+    var onCloseApp: (() -> Unit)? = null,
 ) : Player.Listener {
     private companion object {
         private const val TIMER_TICK_MS = 1000L
@@ -51,6 +52,8 @@ class SleepTimer(
         private set
     var fadeOutEnabled by mutableStateOf(false)
         private set
+    var closeAppOnFinish by mutableStateOf(false)
+        private set
     val isActive: Boolean
         get() = triggerTime != -1L || pauseWhenSongEnd
 
@@ -59,6 +62,7 @@ class SleepTimer(
             minute = minute,
             stopAfterCurrentSong = false,
             fadeOut = false,
+            closeApp = false,
         )
     }
 
@@ -66,11 +70,13 @@ class SleepTimer(
         minute: Int,
         stopAfterCurrentSong: Boolean,
         fadeOut: Boolean,
+        closeApp: Boolean = false,
     ) {
         sleepTimerJob?.cancel()
         sleepTimerJob = null
         updateVolumeMultiplier(1f)
         fadeOutEnabled = fadeOut
+        closeAppOnFinish = closeApp
 
         if (minute == -1) {
             pauseWhenSongEnd = true
@@ -136,6 +142,7 @@ class SleepTimer(
         pauseWhenSongEnd = false
         stopAfterCurrentSongOnTimeout = false
         fadeOutEnabled = false
+        closeAppOnFinish = false
         triggerTime = -1L
         updateVolumeMultiplier(1f)
     }
@@ -160,12 +167,17 @@ class SleepTimer(
     private fun completeTimerAndPause() {
         sleepTimerJob?.cancel()
         sleepTimerJob = null
+        val shouldClose = closeAppOnFinish
         pauseWhenSongEnd = false
         stopAfterCurrentSongOnTimeout = false
         fadeOutEnabled = false
+        closeAppOnFinish = false
         triggerTime = -1L
         updateVolumeMultiplier(1f)
         player.pause()
+        if (shouldClose) {
+            onCloseApp?.invoke()
+        }
     }
 
     private fun updateVolumeMultiplierForRemainingTime(remainingMs: Long) {

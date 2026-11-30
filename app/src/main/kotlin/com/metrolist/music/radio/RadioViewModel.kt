@@ -30,9 +30,14 @@ enum class RadioTab {
 
 enum class RadioSortOrder {
     MOST_LISTENED,
-    MOST_VOTED,
     NAME,
+    MOST_VOTED,
     BITRATE,
+}
+
+enum class RadioCountriesSortOrder {
+    ALPHABETICAL,
+    MOST_LISTENED,
 }
 
 @HiltViewModel
@@ -70,9 +75,44 @@ class RadioViewModel @Inject constructor(
     private val _sortOrder = MutableStateFlow(RadioSortOrder.MOST_LISTENED)
     val sortOrder: StateFlow<RadioSortOrder> = _sortOrder.asStateFlow()
 
+    private val _countriesSortOrder = MutableStateFlow(RadioCountriesSortOrder.ALPHABETICAL)
+    val countriesSortOrder: StateFlow<RadioCountriesSortOrder> = _countriesSortOrder.asStateFlow()
+
+    private var rawCountriesList = emptyList<RadioCountry>()
+
     fun setSortOrder(order: RadioSortOrder) {
         _sortOrder.value = order
         _stations.value = sortStationsList(_stations.value, order)
+    }
+
+    fun toggleSortOrder() {
+        val next = if (_sortOrder.value == RadioSortOrder.NAME) {
+            RadioSortOrder.MOST_LISTENED
+        } else {
+            RadioSortOrder.NAME
+        }
+        setSortOrder(next)
+    }
+
+    fun setCountriesSortOrder(order: RadioCountriesSortOrder) {
+        _countriesSortOrder.value = order
+        _countries.value = sortCountriesList(rawCountriesList, order)
+    }
+
+    fun toggleCountriesSortOrder() {
+        val next = if (_countriesSortOrder.value == RadioCountriesSortOrder.ALPHABETICAL) {
+            RadioCountriesSortOrder.MOST_LISTENED
+        } else {
+            RadioCountriesSortOrder.ALPHABETICAL
+        }
+        setCountriesSortOrder(next)
+    }
+
+    private fun sortCountriesList(list: List<RadioCountry>, order: RadioCountriesSortOrder): List<RadioCountry> {
+        return when (order) {
+            RadioCountriesSortOrder.ALPHABETICAL -> list.sortedBy { it.name.lowercase() }
+            RadioCountriesSortOrder.MOST_LISTENED -> list.sortedByDescending { it.stationCount }
+        }
     }
 
     private fun sortStationsList(list: List<RadioStation>, order: RadioSortOrder): List<RadioStation> {
@@ -102,8 +142,13 @@ class RadioViewModel @Inject constructor(
         loadTags()
     }
 
+    private var previousTabBeforeSearch: RadioTab? = null
+
     fun setTab(tab: RadioTab) {
         _currentTab.value = tab
+        if (_searchQuery.value.isNotBlank()) {
+            previousTabBeforeSearch = null
+        }
         if (tab == RadioTab.TOP && _stations.value.isEmpty()) {
             loadTopStations()
         }
@@ -113,6 +158,10 @@ class RadioViewModel @Inject constructor(
         _searchQuery.value = query
         searchJob?.cancel()
         if (query.isBlank()) {
+            previousTabBeforeSearch?.let { prev ->
+                _currentTab.value = prev
+                previousTabBeforeSearch = null
+            }
             if (_selectedCountry.value != null || _selectedTag.value != null) {
                 applyFilter()
             } else {
@@ -120,15 +169,20 @@ class RadioViewModel @Inject constructor(
             }
             return
         }
+        if (previousTabBeforeSearch == null && _currentTab.value != RadioTab.TOP) {
+            previousTabBeforeSearch = _currentTab.value
+        }
+        _currentTab.value = RadioTab.TOP
         searchJob = viewModelScope.launch {
-            delay(400) // Debounce
+            delay(350) // Debounce
             _isLoading.value = true
             try {
+                // Global search across the entire world regardless of country or category
                 val results = RadioBrowserClient.searchStations(
                     query = query,
-                    countryCode = _selectedCountry.value?.isoCode ?: "",
-                    tag = _selectedTag.value?.name ?: "",
-                    limit = 80
+                    countryCode = "",
+                    tag = "",
+                    limit = 100
                 )
                 _stations.value = sortStationsList(results, _sortOrder.value)
             } catch (e: Exception) {
@@ -159,7 +213,9 @@ class RadioViewModel @Inject constructor(
     private fun loadCountries() {
         viewModelScope.launch {
             try {
-                _countries.value = RadioBrowserClient.getCountries(80)
+                val list = RadioBrowserClient.getCountries(120)
+                rawCountriesList = list
+                _countries.value = sortCountriesList(list, _countriesSortOrder.value)
             } catch (e: Exception) {
                 Timber.e(e, "Error loading radio countries")
             }

@@ -62,8 +62,10 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 import kotlin.math.roundToInt
 
 enum class AndroidAutoSection(val id: String) {
+    HOME("home"),
     RADIO("radio"),
     STREAMING("streaming"),
+    DOWNLOADED("downloaded"),
     LOCAL("local"),
     SPOTIFY_LIKED("spotify_liked"),
     SPOTIFY_PLAYLISTS("spotify_playlists"),
@@ -76,8 +78,10 @@ enum class AndroidAutoSection(val id: String) {
 
 @Composable
 fun AndroidAutoSection.label(): String = when (this) {
+    AndroidAutoSection.HOME -> stringResource(R.string.home)
     AndroidAutoSection.RADIO -> stringResource(R.string.radio)
     AndroidAutoSection.STREAMING -> stringResource(R.string.tv_streaming)
+    AndroidAutoSection.DOWNLOADED -> stringResource(R.string.downloaded_songs)
     AndroidAutoSection.LOCAL -> stringResource(R.string.local_files)
     AndroidAutoSection.LIKED -> stringResource(R.string.liked_songs)
     AndroidAutoSection.SONGS -> stringResource(R.string.songs)
@@ -217,8 +221,10 @@ fun AndroidAutoSettings(
                             Material3SettingsItem(
                                 icon = painterResource(
                                     when (section) {
+                                        AndroidAutoSection.HOME -> R.drawable.home_filled
                                         AndroidAutoSection.RADIO -> R.drawable.radio
                                         AndroidAutoSection.STREAMING -> R.drawable.ic_tv
+                                        AndroidAutoSection.DOWNLOADED -> R.drawable.offline
                                         AndroidAutoSection.LOCAL -> R.drawable.download
                                         AndroidAutoSection.LIKED -> R.drawable.favorite
                                         AndroidAutoSection.SONGS -> R.drawable.music_note

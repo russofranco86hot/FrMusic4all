@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import com.metrolist.music.radio.RadioSortOrder
+import com.metrolist.music.radio.RadioCountriesSortOrder
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +43,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -93,7 +97,7 @@ fun RadioScreen(
     val context = LocalContext.current
     val playerConnection = LocalPlayerConnection.current
     val isWatch = LocalIsWatch.current
-    val pureBlack by rememberPreference(PureBlackKey, defaultValue = false)
+    val pureBlack by rememberPreference(PureBlackKey, defaultValue = true)
     val backgroundColor = if (pureBlack || isWatch) Color.Black else MaterialTheme.colorScheme.background
 
     val currentTab by viewModel.currentTab.collectAsState()
@@ -107,12 +111,23 @@ fun RadioScreen(
     val isLoading by viewModel.isLoading.collectAsState()
 
     val currentMetadata by (playerConnection?.mediaMetadata ?: kotlinx.coroutines.flow.MutableStateFlow(null)).collectAsState()
-    val isPlaying by (playerConnection?.isPlaying ?: kotlinx.coroutines.flow.MutableStateFlow(false)).collectAsState()
+    val isPlaying by (playerConnection?.isEffectivelyPlaying ?: kotlinx.coroutines.flow.MutableStateFlow(false)).collectAsState()
 
     val recordings by viewModel.recordings.collectAsState()
     val isRecording by viewModel.recordingManager.isRecording.collectAsState()
     val recordingSeconds by viewModel.recordingManager.recordingSeconds.collectAsState()
     val sortOrder by viewModel.sortOrder.collectAsState()
+    val countriesSortOrder by viewModel.countriesSortOrder.collectAsState()
+
+    var showRecognitionDialog by remember { mutableStateOf(false) }
+
+    val displayFavorites = remember(favorites, sortOrder) {
+        if (sortOrder == RadioSortOrder.NAME) {
+            favorites.sortedBy { it.name.lowercase() }
+        } else {
+            favorites
+        }
+    }
 
     // M3U Export launcher
     val exportLauncher = rememberLauncherForActivityResult(
@@ -153,10 +168,20 @@ fun RadioScreen(
         if (currentMetadata?.id == stationMediaId) {
             playerConnection?.togglePlayPause()
         } else {
+            val favIndex = displayFavorites.indexOfFirst {
+                it.stationuuid == station.stationuuid || it.streamUrl.equals(station.streamUrl, ignoreCase = true)
+            }
+            val queueItems = if (favIndex != -1 && displayFavorites.size > 1) {
+                displayFavorites.map { it.toMediaItem() }
+            } else {
+                listOf(station.toMediaItem())
+            }
+            val startIdx = if (favIndex != -1 && displayFavorites.size > 1) favIndex else 0
             playerConnection?.playQueue(
                 ListQueue(
                     title = station.name,
-                    items = listOf(station.toMediaItem()),
+                    items = queueItems,
+                    startIndex = startIdx,
                     position = androidx.media3.common.C.TIME_UNSET,
                 )
             )
@@ -168,61 +193,242 @@ fun RadioScreen(
             .fillMaxSize()
             .background(backgroundColor)
     ) {
-        if (!isWatch) {
+        if (isWatch) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 18.dp, start = 8.dp, end = 8.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF1C1C1E),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(28.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.search),
+                            contentDescription = "Buscar",
+                            modifier = Modifier.size(12.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.radio_search_hint),
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = viewModel::onSearchQueryChanged,
+                                singleLine = true,
+                                textStyle = LocalTextStyle.current.copy(
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (searchQuery.isNotBlank()) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                painter = painterResource(R.drawable.close),
+                                contentDescription = "Clear",
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clickable { viewModel.onSearchQueryChanged("") },
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
+
+                // Sort toggle button on Watch
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF1C1C1E),
+                    modifier = Modifier
+                        .height(28.dp)
+                        .clickable {
+                            if (currentTab == RadioTab.COUNTRIES) {
+                                viewModel.toggleCountriesSortOrder()
+                                Toast.makeText(context, if (countriesSortOrder == RadioCountriesSortOrder.ALPHABETICAL) "Países: Top" else "Países: A-Z", Toast.LENGTH_SHORT).show()
+                            } else {
+                                viewModel.toggleSortOrder()
+                                Toast.makeText(context, if (sortOrder == RadioSortOrder.NAME) "Radios: Populares" else "Radios: A-Z", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (currentTab == RadioTab.COUNTRIES) {
+                                if (countriesSortOrder == RadioCountriesSortOrder.ALPHABETICAL) "A-Z" else "Top"
+                            } else {
+                                if (sortOrder == RadioSortOrder.NAME) "A-Z" else "Top"
+                            },
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        } else {
             // Top Header
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 16.dp, start = 16.dp, end = 16.dp, bottom = 8.dp)
+                    .padding(top = 8.dp, start = 16.dp, end = 16.dp, bottom = 4.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.radio),
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Search Bar
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = viewModel::onSearchQueryChanged,
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.radio_search_hint),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.radio),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
                         )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.search),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        com.metrolist.music.ui.component.CastButton(
+                            tintColor = MaterialTheme.colorScheme.onBackground,
                         )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotBlank()) {
-                            IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
+
+                        // Sort Button on Phone
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.clickable {
+                                if (currentTab == RadioTab.COUNTRIES) {
+                                    viewModel.toggleCountriesSortOrder()
+                                    Toast.makeText(context, if (countriesSortOrder == RadioCountriesSortOrder.ALPHABETICAL) "Países: Más escuchadas" else "Países: Alfabético (A-Z)", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    viewModel.toggleSortOrder()
+                                    Toast.makeText(context, if (sortOrder == RadioSortOrder.NAME) "Radios: Más escuchadas" else "Radios: Alfabético (A-Z)", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Icon(
-                                    painter = painterResource(R.drawable.close),
-                                    contentDescription = "Clear",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    painter = painterResource(
+                                        if (currentTab == RadioTab.COUNTRIES) {
+                                            if (countriesSortOrder == RadioCountriesSortOrder.ALPHABETICAL) R.drawable.arrow_upward else R.drawable.trending_up
+                                        } else {
+                                            if (sortOrder == RadioSortOrder.NAME) R.drawable.arrow_upward else R.drawable.trending_up
+                                        }
+                                    ),
+                                    contentDescription = "Cambiar orden",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = if (currentTab == RadioTab.COUNTRIES) {
+                                        if (countriesSortOrder == RadioCountriesSortOrder.ALPHABETICAL) "A-Z" else "Populares"
+                                    } else {
+                                        if (sortOrder == RadioSortOrder.NAME) "A-Z" else "Populares"
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.surfaceVariant,
-                        focusedContainerColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer,
-                        unfocusedContainerColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer,
-                    )
-                )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Compact Search Bar with Search Icon
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (pureBlack) Color(0xFF141414) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(36.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.search),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.radio_search_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = viewModel::onSearchQueryChanged,
+                                singleLine = true,
+                                textStyle = LocalTextStyle.current.copy(
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (searchQuery.isNotBlank()) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                painter = painterResource(R.drawable.close),
+                                contentDescription = "Clear",
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable { viewModel.onSearchQueryChanged("") },
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
             }
 
             // Active filter indicator if any
@@ -277,142 +483,254 @@ fun RadioScreen(
 
         // Live Recording Bar (when radio is currently playing)
         if (currentMetadata?.id?.startsWith("radio:") == true) {
+            if (!isWatch) {
+                com.metrolist.music.ui.component.AudioVisualizerView(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    isPlaying = isPlaying
+                )
+            }
             Card(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(if (isWatch) 10.dp else 12.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = if (isRecording) Color.Red.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = if (isWatch) 6.dp else 16.dp, vertical = 4.dp)
+                    .padding(horizontal = if (isWatch) 6.dp else 16.dp, vertical = if (isWatch) 2.dp else 4.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = if (isWatch) 8.dp else 12.dp, vertical = if (isWatch) 4.dp else 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(if (isRecording) Color.Red else MaterialTheme.colorScheme.primary)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isRecording) {
-                                val m = recordingSeconds / 60
-                                val s = recordingSeconds % 60
-                                "🔴 Grabando (%02d:%02d)".format(m, s)
-                            } else {
-                                "Radio en vivo: ${currentMetadata?.title ?: ""}"
-                            },
-                            style = if (isWatch) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isRecording) Color.Red else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    FilledTonalButton(
-                        onClick = {
+                    if (isWatch) {
+                        // WEAR OS: Small record button to keep elapsed time fully readable
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isRecording) {
+                                    val m = recordingSeconds / 60
+                                    val s = recordingSeconds % 60
+                                    "🔴 Grabando: %02d:%02d".format(m, s)
+                                } else {
+                                    currentMetadata?.title ?: "Radio en vivo"
+                                },
+                                fontSize = if (isRecording) 11.sp else 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isRecording) Color.Red else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(if (isRecording) Color.Red else MaterialTheme.colorScheme.primary)
+                                .clickable {
+                                    if (isRecording) {
+                                        val saved = viewModel.recordingManager.stopRecording()
+                                        if (saved != null) {
+                                            Toast.makeText(context, context.getString(R.string.radio_recording_saved, saved.title), Toast.LENGTH_SHORT).show()
+                                        }
+                                    } else {
+                                        val streamUrl = currentMetadata?.id?.removePrefix("radio:") ?: ""
+                                        viewModel.recordingManager.startRecording(currentMetadata?.title ?: "Radio", streamUrl)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
                             if (isRecording) {
-                                val saved = viewModel.recordingManager.stopRecording()
-                                if (saved != null) {
-                                    Toast.makeText(context, context.getString(R.string.radio_recording_saved, saved.title), Toast.LENGTH_SHORT).show()
-                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .background(Color.White, RoundedCornerShape(1.dp))
+                                )
                             } else {
-                                val streamUrl = currentMetadata?.id?.removePrefix("radio:") ?: ""
-                                viewModel.recordingManager.startRecording(currentMetadata?.title ?: "Radio", streamUrl)
+                                Icon(
+                                    painter = painterResource(R.drawable.mic),
+                                    contentDescription = "Grabar",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(11.dp)
+                                )
                             }
-                        },
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = if (isRecording) Color.Red else MaterialTheme.colorScheme.primary,
-                            contentColor = Color.White
-                        ),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.height(28.dp)
-                    ) {
-                        Text(
-                            text = if (isRecording) stringResource(R.string.radio_stop_recording) else stringResource(R.string.radio_record),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                        }
+                    } else {
+                        // Phone UI
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(if (isRecording) Color.Red else MaterialTheme.colorScheme.primary)
                         )
+                        Spacer(Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isRecording) {
+                                    val m = recordingSeconds / 60
+                                    val s = recordingSeconds % 60
+                                    "🔴 Grabando (%02d:%02d)".format(m, s)
+                                } else {
+                                    "Radio en vivo: ${currentMetadata?.title ?: ""}"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isRecording) Color.Red else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        FilledTonalButton(
+                            onClick = { showRecognitionDialog = true },
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.height(28.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.mic),
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.radio_identify_button),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        FilledTonalButton(
+                            onClick = {
+                                if (isRecording) {
+                                    val saved = viewModel.recordingManager.stopRecording()
+                                    if (saved != null) {
+                                        Toast.makeText(context, context.getString(R.string.radio_recording_saved, saved.title), Toast.LENGTH_SHORT).show()
+                                    }
+                                } else {
+                                    val streamUrl = currentMetadata?.id?.removePrefix("radio:") ?: ""
+                                    viewModel.recordingManager.startRecording(currentMetadata?.title ?: "Radio", streamUrl)
+                                }
+                            },
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = if (isRecording) Color.Red else MaterialTheme.colorScheme.primary,
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.height(28.dp)
+                        ) {
+                            Text(
+                                text = if (isRecording) stringResource(R.string.radio_stop_recording) else stringResource(R.string.radio_record),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Tabs
+        com.metrolist.music.ui.component.RadioRecognitionDialog(
+            isOpen = showRecognitionDialog,
+            onDismiss = { showRecognitionDialog = false }
+        )
+
+        // Tabs definition in explicit order matching content
+        val visibleTabs = remember(isWatch) {
+            if (isWatch) listOf(RadioTab.FAVORITES, RadioTab.TOP, RadioTab.COUNTRIES, RadioTab.RECORDINGS)
+            else listOf(RadioTab.FAVORITES, RadioTab.TOP, RadioTab.COUNTRIES, RadioTab.GENRES, RadioTab.RECORDINGS)
+        }
+        val selectedTabIndex = visibleTabs.indexOf(currentTab).coerceAtLeast(0)
+
         ScrollableTabRow(
-            selectedTabIndex = currentTab.ordinal,
+            selectedTabIndex = selectedTabIndex,
             containerColor = backgroundColor,
             contentColor = MaterialTheme.colorScheme.primary,
-            edgePadding = if (isWatch) 6.dp else 16.dp,
+            edgePadding = if (isWatch) 4.dp else 16.dp,
             indicator = { tabPositions ->
-                if (currentTab.ordinal < tabPositions.size) {
+                if (selectedTabIndex < tabPositions.size) {
                     TabRowDefaults.SecondaryIndicator(
-                        Modifier.tabIndicatorOffset(tabPositions[currentTab.ordinal]),
+                        Modifier.tabIndicatorOffset(tabPositions[selectedTabIndex]),
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
             },
             divider = {}
         ) {
-            Tab(
-                selected = currentTab == RadioTab.FAVORITES,
-                onClick = { viewModel.setTab(RadioTab.FAVORITES) },
-                text = {
-                    Text(
-                        text = stringResource(R.string.radio_tab_favorites) + if (favorites.isNotEmpty()) " (${favorites.size})" else "",
-                        fontSize = if (isWatch) 10.sp else 14.sp,
-                        fontWeight = if (currentTab == RadioTab.FAVORITES) FontWeight.Bold else FontWeight.Normal
-                    )
-                }
-            )
-            Tab(
-                selected = currentTab == RadioTab.TOP,
-                onClick = { viewModel.setTab(RadioTab.TOP) },
-                text = {
-                    Text(
-                        text = stringResource(R.string.radio_tab_top),
-                        fontSize = if (isWatch) 10.sp else 14.sp,
-                        fontWeight = if (currentTab == RadioTab.TOP) FontWeight.Bold else FontWeight.Normal
-                    )
-                }
-            )
-            Tab(
-                selected = currentTab == RadioTab.RECORDINGS,
-                onClick = { viewModel.setTab(RadioTab.RECORDINGS) },
-                text = {
-                    val count = recordings.size
-                    Text(
-                        text = stringResource(R.string.radio_tab_recordings) + if (count > 0) " ($count)" else "",
-                        fontSize = if (isWatch) 10.sp else 14.sp,
-                        fontWeight = if (currentTab == RadioTab.RECORDINGS) FontWeight.Bold else FontWeight.Normal
-                    )
-                }
-            )
-            if (!isWatch) {
-                Tab(
-                    selected = currentTab == RadioTab.COUNTRIES,
-                    onClick = { viewModel.setTab(RadioTab.COUNTRIES) },
-                    text = {
-                        Text(
-                            text = stringResource(R.string.radio_tab_countries),
-                            fontWeight = if (currentTab == RadioTab.COUNTRIES) FontWeight.Bold else FontWeight.Normal
+            visibleTabs.forEach { tab ->
+                when (tab) {
+                    RadioTab.FAVORITES -> {
+                        Tab(
+                            selected = currentTab == RadioTab.FAVORITES,
+                            onClick = { viewModel.setTab(RadioTab.FAVORITES) },
+                            text = {
+                                Text(
+                                    text = if (isWatch) "Favs" + if (favorites.isNotEmpty()) " (${favorites.size})" else ""
+                                           else stringResource(R.string.radio_tab_favorites) + if (favorites.isNotEmpty()) " (${favorites.size})" else "",
+                                    fontSize = if (isWatch) 10.sp else 14.sp,
+                                    fontWeight = if (currentTab == RadioTab.FAVORITES) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
                         )
                     }
-                )
-                Tab(
-                    selected = currentTab == RadioTab.GENRES,
-                    onClick = { viewModel.setTab(RadioTab.GENRES) },
-                    text = {
-                        Text(
-                            text = stringResource(R.string.radio_tab_genres),
-                            fontWeight = if (currentTab == RadioTab.GENRES) FontWeight.Bold else FontWeight.Normal
+                    RadioTab.TOP -> {
+                        Tab(
+                            selected = currentTab == RadioTab.TOP,
+                            onClick = { viewModel.setTab(RadioTab.TOP) },
+                            text = {
+                                Text(
+                                    text = if (isWatch) "Top" else stringResource(R.string.radio_tab_top),
+                                    fontSize = if (isWatch) 10.sp else 14.sp,
+                                    fontWeight = if (currentTab == RadioTab.TOP) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
                         )
                     }
-                )
+                    RadioTab.COUNTRIES -> {
+                        Tab(
+                            selected = currentTab == RadioTab.COUNTRIES,
+                            onClick = { viewModel.setTab(RadioTab.COUNTRIES) },
+                            text = {
+                                Text(
+                                    text = if (isWatch) "Países" else stringResource(R.string.radio_tab_countries),
+                                    fontSize = if (isWatch) 10.sp else 14.sp,
+                                    fontWeight = if (currentTab == RadioTab.COUNTRIES) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        )
+                    }
+                    RadioTab.GENRES -> {
+                        Tab(
+                            selected = currentTab == RadioTab.GENRES,
+                            onClick = { viewModel.setTab(RadioTab.GENRES) },
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.radio_tab_genres),
+                                    fontWeight = if (currentTab == RadioTab.GENRES) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        )
+                    }
+                    RadioTab.RECORDINGS -> {
+                        Tab(
+                            selected = currentTab == RadioTab.RECORDINGS,
+                            onClick = { viewModel.setTab(RadioTab.RECORDINGS) },
+                            text = {
+                                val count = recordings.size
+                                Text(
+                                    text = if (isWatch) "Recs" + if (count > 0) " ($count)" else ""
+                                           else stringResource(R.string.radio_tab_recordings) + if (count > 0) " ($count)" else "",
+                                    fontSize = if (isWatch) 10.sp else 14.sp,
+                                    fontWeight = if (currentTab == RadioTab.RECORDINGS) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        )
+                    }
+                }
             }
         }
 
@@ -441,7 +759,7 @@ fun RadioScreen(
 
                 RadioTab.FAVORITES -> {
                     FavoritesTabContent(
-                        favorites = favorites,
+                        favorites = displayFavorites,
                         currentMediaId = currentMetadata?.id,
                         isPlaying = isPlaying,
                         onPlayStation = playStation,
@@ -456,8 +774,13 @@ fun RadioScreen(
                 }
 
                 RadioTab.TOP -> {
+                    val matchingFavorites = remember(favorites, searchQuery) {
+                        if (searchQuery.isBlank()) emptyList()
+                        else favorites.filter { it.name.contains(searchQuery, ignoreCase = true) }
+                    }
                     StationsListContent(
                         stations = stations,
+                        matchingFavorites = matchingFavorites,
                         isLoading = isLoading,
                         sortOrder = sortOrder,
                         onSortOrderChanged = viewModel::setSortOrder,
@@ -472,6 +795,8 @@ fun RadioScreen(
                 RadioTab.COUNTRIES -> {
                     CountriesTabContent(
                         countries = countries,
+                        countriesSortOrder = countriesSortOrder,
+                        onToggleSortOrder = { viewModel.toggleCountriesSortOrder() },
                         onSelectCountry = { country ->
                             viewModel.selectCountry(country)
                             viewModel.setTab(RadioTab.TOP)
@@ -614,6 +939,7 @@ private fun FavoritesTabContent(
 @Composable
 private fun StationsListContent(
     stations: List<RadioStation>,
+    matchingFavorites: List<RadioStation> = emptyList(),
     isLoading: Boolean,
     sortOrder: RadioSortOrder = RadioSortOrder.MOST_LISTENED,
     onSortOrderChanged: (RadioSortOrder) -> Unit = {},
@@ -625,7 +951,7 @@ private fun StationsListContent(
 ) {
     val insets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
 
-    if (stations.isEmpty() && !isLoading) {
+    if (stations.isEmpty() && matchingFavorites.isEmpty() && !isLoading) {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
@@ -650,6 +976,37 @@ private fun StationsListContent(
         ),
         verticalArrangement = Arrangement.spacedBy(if (isWatch) 6.dp else 8.dp)
     ) {
+        if (matchingFavorites.isNotEmpty()) {
+            item(key = "header_matching_favorites") {
+                Text(
+                    text = stringResource(R.string.radio_matching_favorites_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                )
+            }
+            items(matchingFavorites, key = { "fav_${it.stationuuid}" }) { station ->
+                val isCurrent = currentMediaId == "radio:${station.streamUrl}"
+                StationItemCard(
+                    station = station,
+                    isCurrentPlaying = isCurrent && isPlaying,
+                    isCurrentSelected = isCurrent,
+                    isFavorite = true,
+                    onClick = { onPlayStation(station) },
+                    onToggleFavorite = { onToggleFavorite(station) }
+                )
+            }
+            item(key = "header_all_stations") {
+                Text(
+                    text = stringResource(R.string.radio_worldwide_stations_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+                )
+            }
+        }
         item(key = "sort_chips") {
             LazyRow(
                 modifier = Modifier
@@ -727,7 +1084,8 @@ private fun StationItemCard(
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
 ) {
-    val pureBlack by rememberPreference(PureBlackKey, defaultValue = false)
+    val context = LocalContext.current
+    val pureBlack by rememberPreference(PureBlackKey, defaultValue = true)
     val isWatch = LocalIsWatch.current
     val cardBackground = if (isCurrentSelected) {
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
@@ -806,13 +1164,39 @@ private fun StationItemCard(
             )
         }
 
-        // Action Buttons: Favorite + Play State
+        // Action Buttons: Favorite + Share + Play State
         if (!isWatch) {
             IconButton(onClick = onToggleFavorite) {
                 Icon(
                     painter = painterResource(if (isFavorite) R.drawable.favorite else R.drawable.favorite_border),
                     contentDescription = "Favorite",
                     tint = if (isFavorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            IconButton(
+                onClick = {
+                    val shareText = buildString {
+                        append(station.name)
+                        if (!station.homepage.isNullOrBlank()) {
+                            append("\n").append(station.homepage)
+                        }
+                        if (station.streamUrl.isNotBlank()) {
+                            append("\n").append(station.streamUrl)
+                        }
+                    }
+                    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(android.content.Intent.EXTRA_SUBJECT, station.name)
+                        putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+                    }
+                    context.startActivity(android.content.Intent.createChooser(intent, null))
+                }
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.share),
+                    contentDescription = stringResource(R.string.share),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -837,41 +1221,80 @@ private fun StationItemCard(
 @Composable
 private fun CountriesTabContent(
     countries: List<RadioCountry>,
+    countriesSortOrder: RadioCountriesSortOrder,
+    onToggleSortOrder: () -> Unit,
     onSelectCountry: (RadioCountry) -> Unit,
 ) {
+    val isWatch = LocalIsWatch.current
     val insets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            top = 8.dp,
-            bottom = insets.calculateBottomPadding() + 80.dp,
-            start = 16.dp,
-            end = 16.dp
+            top = 4.dp,
+            bottom = if (isWatch) 48.dp else (insets.calculateBottomPadding() + 80.dp),
+            start = if (isWatch) 8.dp else 16.dp,
+            end = if (isWatch) 8.dp else 16.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        items(countries, key = { it.isoCode }) { country ->
+        item(key = "countries_sort_bar") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onSelectCountry(country) }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(vertical = 4.dp, horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = country.name,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Text(
-                    text = "${country.stationCount}",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = if (countriesSortOrder == RadioCountriesSortOrder.ALPHABETICAL) "A-Z (Alfabético)" else "Más escuchadas",
+                    fontSize = if (isWatch) 10.sp else 12.sp,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.clickable { onToggleSortOrder() }
+                ) {
+                    Text(
+                        text = if (countriesSortOrder == RadioCountriesSortOrder.ALPHABETICAL) "Ver Top" else "Ver A-Z",
+                        fontSize = if (isWatch) 9.sp else 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+        }
+
+        items(countries, key = { it.isoCode }) { country ->
+            Surface(
+                shape = RoundedCornerShape(if (isWatch) 8.dp else 12.dp),
+                color = if (isWatch) Color(0xFF141414) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSelectCountry(country) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = if (isWatch) 10.dp else 14.dp, vertical = if (isWatch) 6.dp else 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = country.name,
+                        style = if (isWatch) MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium) else MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "${country.stationCount}",
+                        style = if (isWatch) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

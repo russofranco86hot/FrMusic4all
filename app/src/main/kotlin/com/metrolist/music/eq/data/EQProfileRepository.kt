@@ -211,4 +211,18 @@ class EQProfileRepository @Inject constructor(
             .filter { it.isCustom }
             .sortedByDescending { it.addedTimestamp }
     }
+
+    fun getProfileForDevice(deviceName: String): String? {
+        return prefs.getString("device_eq_$deviceName", null)
+    }
+
+    fun setProfileForDevice(deviceName: String, profileId: String?) {
+        prefs.edit {
+            if (profileId != null) {
+                putString("device_eq_$deviceName", profileId)
+            } else {
+                remove("device_eq_$deviceName")
+            }
+        }
+    }
 }

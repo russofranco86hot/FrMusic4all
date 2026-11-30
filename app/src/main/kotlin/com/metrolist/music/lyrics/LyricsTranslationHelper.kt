@@ -10,6 +10,7 @@ import com.metrolist.music.db.MusicDatabase
 import com.metrolist.music.db.entities.LyricsEntity
 import com.metrolist.music.db.entities.SongEntity
 import com.metrolist.music.api.DeepLService
+import com.metrolist.music.api.GoogleTranslateService
 import com.metrolist.music.api.OpenRouterService
 import com.metrolist.music.api.OpenRouterStreamingService
 import kotlinx.coroutines.CoroutineScope
@@ -192,8 +193,11 @@ object LyricsTranslationHelper {
             scope.launch(Dispatchers.IO) {
                 try {
                     // Validate inputs
+                    val isFree = provider.equals("Free", ignoreCase = true) ||
+                            provider.equals("Google", ignoreCase = true) ||
+                            (apiKey.isBlank() && deeplApiKey.isBlank())
                     val effectiveApiKey = if (provider == "DeepL") deeplApiKey else apiKey
-                    if (effectiveApiKey.isBlank()) {
+                    if (effectiveApiKey.isBlank() && !isFree) {
                         _status.value = TranslationStatus.Error(context.getString(com.metrolist.music.R.string.ai_error_api_key_required))
                         return@launch
                     }
@@ -275,7 +279,13 @@ object LyricsTranslationHelper {
                             ?: targetLanguage
 
                     val result =
-                        if (provider == "DeepL") {
+                        if (isFree) {
+                            Timber.d("Using Google Translate (Free) for lyrics translation")
+                            GoogleTranslateService.translate(
+                                text = fullText,
+                                targetLanguage = targetLanguage,
+                            )
+                        } else if (provider == "DeepL") {
                             Timber.d("Using DeepL for translation")
                             // DeepL only supports translation mode
                             DeepLService.translate(

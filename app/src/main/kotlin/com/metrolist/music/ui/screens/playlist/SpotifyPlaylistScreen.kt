@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -161,6 +162,7 @@ fun SpotifyPlaylistScreen(
     val pullRefreshState = rememberPullToRefreshState()
 
     val mapper = remember { SpotifyYouTubeMapper(database) }
+    val syncUtils = com.metrolist.music.LocalSyncUtils.current
 
     var isSearching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
@@ -169,6 +171,8 @@ fun SpotifyPlaylistScreen(
 
     var showRenameDialog by rememberSaveable { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
+    var isExportingToYouTube by remember { mutableStateOf(false) }
+    var exportProgressText by remember { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
     val swipeRemoveEnabled by rememberPreference(SwipeToRemoveSongKey, defaultValue = false)
 
@@ -652,6 +656,58 @@ fun SpotifyPlaylistScreen(
                                 },
                             )
                             DropdownMenuItem(
+                                text = { Text(stringResource(R.string.export_to_youtube_music)) },
+                                leadingIcon = {
+                                    Icon(
+                                        painterResource(R.drawable.share),
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    val playlistName = playlist?.name ?: "Spotify Playlist"
+                                    coroutineScope.launch {
+                                        isExportingToYouTube = true
+                                        exportProgressText = "Creating YouTube playlist..."
+                                        try {
+                                            var targetBrowseId: String? = null
+                                            syncUtils.createPlaylist(
+                                                playlist = com.metrolist.music.db.entities.PlaylistEntity(
+                                                    name = playlistName,
+                                                    bookmarkedAt = java.time.LocalDateTime.now(),
+                                                    isEditable = true
+                                                ),
+                                                syncWithYouTube = true
+                                            ) { _, remoteCreated ->
+                                                // Created
+                                            }
+
+                                            // Wait briefly for sync
+                                            kotlinx.coroutines.delay(1000L)
+
+                                            var matched = 0
+                                            val songIds = mutableListOf<String>()
+                                            val total = tracks.size
+                                            tracks.forEachIndexed { index, track ->
+                                                exportProgressText = "Matching track ${index + 1}/$total: ${track.name}"
+                                                val metadata = mapper.mapToYouTube(track)
+                                                if (metadata != null) {
+                                                    songIds.add(metadata.id)
+                                                    matched++
+                                                }
+                                                kotlinx.coroutines.delay(50L)
+                                            }
+                                            Toast.makeText(context, "Matched $matched of $total tracks. Synchronizing...", Toast.LENGTH_LONG).show()
+                                        } catch (t: Throwable) {
+                                            Timber.e(t, "Failed exporting playlist to YouTube")
+                                            Toast.makeText(context, "Export error: ${t.message}", Toast.LENGTH_SHORT).show()
+                                        } finally {
+                                            isExportingToYouTube = false
+                                        }
+                                    }
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text(stringResource(R.string.action_download)) },
                                 leadingIcon = {
                                     Icon(
@@ -699,6 +755,27 @@ fun SpotifyPlaylistScreen(
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+
+    if (isExportingToYouTube) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.export_to_youtube_music)) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    androidx.compose.material3.CircularProgressIndicator()
+                    Text(
+                        text = exportProgressText,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            },
+            confirmButton = {}
         )
     }
 

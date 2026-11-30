@@ -43,6 +43,7 @@ import coil3.compose.AsyncImage
 import com.metrolist.innertube.YouTube
 import com.metrolist.innertube.models.ArtistItem
 import com.metrolist.music.LocalDatabase
+import com.metrolist.music.LocalDownloadUtil
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.R
 import com.metrolist.music.constants.EnableQobuzKey
@@ -81,6 +82,7 @@ fun SpotifyTrackMenu(
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
+    val downloadUtil = LocalDownloadUtil.current
     val playerConnection = LocalPlayerConnection.current ?: return
     val coroutineScope = rememberCoroutineScope()
 
@@ -285,6 +287,40 @@ fun SpotifyTrackMenu(
 
     Material3MenuGroup(
         items = buildList {
+            add(
+                Material3MenuItemData(
+                    title = { Text(text = stringResource(R.string.action_download)) },
+                    description = { Text(text = "Descargar para escuchar offline") },
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.download),
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = {
+                        onDismiss()
+                        coroutineScope.launch {
+                            Toast.makeText(
+                                context,
+                                "Descargando \"${track.name}\" para escuchar offline...",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                            val mediaMetadata = withContext(Dispatchers.IO) {
+                                mapper.mapToYouTube(track)
+                            }
+                            if (mediaMetadata != null) {
+                                downloadUtil.download(mediaMetadata)
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.spotify_no_tracks),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    },
+                ),
+            )
             add(
                 Material3MenuItemData(
                     title = { Text(text = stringResource(R.string.spotify_add_to_playlist)) },

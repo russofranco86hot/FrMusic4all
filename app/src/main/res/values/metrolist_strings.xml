@@ -1207,84 +1207,102 @@
     <string name="dlna_cast">Cast to speaker</string>
     <string name="dlna_cast_description">Cast audio to Amazon Echo, smart speakers, and other DLNA-compatible devices</string>
     <string name="dlna_scanning">Scanning for devices…</string>
-    <string name="dlna_no_devices">No devices found</string>
-    <string name="dlna_casting_to">Casting to %s</string>
-    <string name="dlna_disconnect">Disconnect</string>
-    <string name="dlna_cast_error">Failed to cast to device</string>
+    <string name="dlna_no_devices">No se encontraron dispositivos</string>
+    <string name="dlna_casting_to">Transmitiendo a %s</string>
+    <string name="dlna_disconnect">Desconectar</string>
+    <string name="dlna_cast_error">Error al transmitir al dispositivo</string>
 
     <!-- Cast & Connect -->
-    <string name="connect_to_device">Connect to a device</string>
-    <string name="connect_device_description">Cast to Google Home, Amazon Echo, or local speakers</string>
+    <string name="connect_to_device">Conectar a un dispositivo</string>
+    <string name="connect_device_description">Transmitir a Google Home, Amazon Echo o parlantes locales</string>
     <string name="google_cast_title">Google Cast / Chromecast</string>
-    <string name="google_cast_desc">Google Home, Nest, and Android TV</string>
+    <string name="google_cast_desc">Google Home, Nest y Android TV</string>
     <string name="spotify_connect_title">Spotify Connect</string>
-    <string name="spotify_connect_desc">Amazon Echo, Alexa groups, and smart speakers</string>
-    <string name="spotify_login_to_connect">Log in with Spotify to cast to Amazon Echo and Alexa devices</string>
-    <string name="this_phone">This phone</string>
-    <string name="connected">Connected</string>
-    <string name="playing_on">Playing on %s</string>
-    <string name="collapse">Collapse</string>
+    <string name="spotify_connect_desc">Amazon Echo, grupos Alexa y parlantes inteligentes</string>
+    <string name="spotify_login_to_connect">Iniciá sesión en Spotify para transmitir a Amazon Echo y dispositivos Alexa</string>
+    <string name="this_phone">Este teléfono</string>
+    <string name="connected">Conectado</string>
+    <string name="playing_on">Reproduciendo en %s</string>
+    <string name="collapse">Contraer</string>
     <string name="about_title">Acerca de…</string>
-    <string name="spotify_connect_echo_hint">Make sure your Amazon Echo is on the same Wi-Fi, or say “Alexa, Spotify Connect” to activate it.</string>
+    <string name="spotify_connect_echo_hint">Asegurate de que tu Amazon Echo esté en el mismo Wi-Fi, o decí “Alexa, Spotify Connect” para activarlo.</string>
 
     <!-- Radio feature strings -->
     <string name="radio_tab_favorites">Favoritos</string>
     <string name="radio_tab_top">Más escuchadas</string>
     <string name="radio_tab_countries">Países</string>
     <string name="radio_tab_genres">Géneros</string>
-    <string name="radio_search_hint">Search radio stations…</string>
-    <string name="radio_export_favorites">Export M3U</string>
-    <string name="radio_import_favorites">Import M3U</string>
-    <string name="radio_export_success">Favorites exported to M3U</string>
-    <string name="radio_export_failed">Failed to export favorites</string>
-    <string name="radio_import_success">Imported %d stations</string>
-    <string name="radio_import_failed">Failed to import M3U file</string>
-    <string name="radio_empty_favorites">No favorite radio stations yet</string>
-    <string name="radio_empty_favorites_hint">Add stations to favorites by tapping the star icon</string>
-    <string name="radio_empty_stations">No radio stations found</string>
-    <string name="radio_station_added_favorite">Added to favorites</string>
-    <string name="radio_station_removed_favorite">Removed from favorites</string>
-    <string name="radio_loading">Loading stations…</string>
-    <string name="radio_all_countries">All Countries</string>
-    <string name="radio_all_genres">All Genres</string>
+    <string name="radio_search_hint">Buscar emisoras de radio…</string>
+    <string name="radio_export_favorites">Exportar M3U</string>
+    <string name="radio_import_favorites">Importar M3U</string>
+    <string name="radio_export_success">Favoritos exportados a M3U</string>
+    <string name="radio_export_failed">Error al exportar favoritos</string>
+    <string name="radio_import_success">Se importaron %d emisoras</string>
+    <string name="radio_import_failed">Error al importar archivo M3U</string>
+    <string name="radio_empty_favorites">Aún no hay emisoras favoritas</string>
+    <string name="radio_empty_favorites_hint">Agregá emisoras a favoritos tocando el ícono de estrella</string>
+    <string name="radio_empty_stations">No se encontraron emisoras</string>
+    <string name="radio_station_added_favorite">Agregada a favoritos</string>
+    <string name="radio_station_removed_favorite">Quitada de favoritos</string>
+    <string name="radio_loading">Cargando emisoras…</string>
+    <string name="radio_all_countries">Todos los países</string>
+    <string name="radio_all_genres">Todos los géneros</string>
     <string name="radio_sort_by">Ordenar por:</string>
     <string name="radio_sort_most_listened">Más escuchadas</string>
     <string name="radio_sort_most_voted">Más votadas</string>
     <string name="radio_sort_name">Nombre</string>
     <string name="radio_sort_bitrate">Calidad</string>
+    <string name="radio_matching_favorites_title">Tus estaciones favoritas</string>
+    <string name="radio_worldwide_stations_title">Emisoras de todo el mundo</string>
 
     <!-- Bluetooth & Watch audio routing -->
-    <string name="bluetooth_and_watch_title">Smartwatch &amp; Bluetooth Devices</string>
-    <string name="bluetooth_and_watch_desc">Galaxy Watch, Wear OS, Amazon Echo BT &amp; speakers</string>
-    <string name="open_system_output_switcher">Switch audio output (Watch / Bluetooth)</string>
-    <string name="echo_bluetooth_hint">To stream Radio and all audio to Amazon Echo or your Watch, connect via Bluetooth by saying “Alexa, connect my phone”.</string>
+    <string name="bluetooth_and_watch_title">Reloj inteligente y Bluetooth</string>
+    <string name="bluetooth_and_watch_desc">Galaxy Watch, Wear OS, Amazon Echo BT y parlantes</string>
+    <string name="open_system_output_switcher">Cambiar salida de audio (Reloj / Bluetooth)</string>
+    <string name="echo_bluetooth_hint">Para enviar Radio y todo el audio a Amazon Echo o tu reloj, conectate por Bluetooth diciendo “Alexa, conecta mi teléfono”.</string>
 
     <!-- Amazon Echo & Alexa -->
     <string name="amazon_echo_title">Amazon Echo / Alexa</string>
-    <string name="amazon_echo_desc">Echo Pop, Echo Dot, Echo Show &amp; Alexa devices</string>
-    <string name="connect_echo_bt_instruction">To stream live Radio, TV or Local audio to your Echo: 1. Say “Alexa, connect my phone”. 2. Tap below to connect.</string>
-    <string name="echo_standby_hint">Echo detected on network. If in standby, wake it with “Alexa, Spotify Connect” or “Alexa, connect my phone”.</string>
+    <string name="amazon_echo_desc">Echo Pop, Echo Dot, Echo Show y dispositivos Alexa</string>
+    <string name="connect_echo_bt_instruction">Para transmitir Radio en vivo, TV o audio local a tu Echo: 1. Decí “Alexa, conecta mi teléfono”. 2. Tocá abajo para conectar.</string>
+    <string name="echo_standby_hint">Echo detectado en la red. Si está en reposo, despertalo con “Alexa, Spotify Connect” o “Alexa, conecta mi teléfono”.</string>
 
     <!-- TV & Streaming -->
     <string name="tv_streaming">TV</string>
-    <string name="tv_streaming_title">TV &amp; Streaming</string>
-    <string name="tv_streaming_desc">Luzu TV, Olga, Blender, Gelatina, News &amp; Live Channels</string>
-    <string name="tv_tab_all">All</string>
+    <string name="tv_streaming_title">TV y Streaming</string>
+    <string name="tv_streaming_desc">Luzu TV, Olga, Blender, Gelatina, Noticias y canales en vivo</string>
+    <string name="tv_tab_all">Todos</string>
     <string name="tv_tab_streaming">Streaming</string>
-    <string name="tv_tab_news">News &amp; Air</string>
-    <string name="tv_tab_favorites">Favorites</string>
+    <string name="tv_tab_news">Noticias y Aire</string>
+    <string name="tv_tab_favorites">Favoritos</string>
     <string name="tv_video_mode">Video</string>
-    <string name="tv_audio_only_mode">Audio only</string>
-    <string name="tv_audio_only_active">Audio-only mode (battery saver)</string>
-    <string name="tv_channel_offline">Channel is not broadcasting live right now</string>
-    <string name="tv_search_hint">Search channels (Luzu, Olga, TN, C5N…)…</string>
-    <string name="tv_add_channel">Add custom channel</string>
-    <string name="tv_add_channel_title">Add Channel or Stream</string>
-    <string name="tv_channel_name_hint">Channel name (e.g. My Channel)</string>
-    <string name="tv_channel_url_hint">Handle (@user), YouTube URL or .m3u8</string>
-    <string name="tv_add">Add</string>
-    <string name="tv_delete_channel">Delete channel</string>
-    <string name="tv_youtube_live_results">YouTube Live streams</string>
+    <string name="tv_audio_only_mode">Solo audio</string>
+    <string name="tv_audio_only_active">Modo solo audio (ahorro de batería)</string>
+    <string name="tv_channel_offline">El canal no está transmitiendo en vivo en este momento</string>
+    <string name="tv_search_hint">Buscar canales (Luzu, Olga, TN, C5N…)…</string>
+    <string name="tv_add_channel">Agregar canal personalizado</string>
+    <string name="tv_add_channel_title">Agregar canal o stream</string>
+    <string name="tv_channel_name_hint">Nombre del canal (ej. Mi Canal)</string>
+    <string name="tv_channel_url_hint">Usuario (@canal), URL de YouTube o .m3u8</string>
+    <string name="tv_add">Agregar</string>
+    <string name="tv_delete_channel">Eliminar canal</string>
+    <string name="tv_youtube_live_results">Transmisiones en vivo de YouTube</string>
+    <string name="tv_pip">Ventana flotante (PiP)</string>
+    <string name="tv_import_m3u">Importar IPTV / M3U</string>
+    <string name="tv_import_m3u_file">Importar archivo M3U</string>
+    <string name="tv_import_m3u_url">Importar M3U desde URL</string>
+    <string name="tv_m3u_url_hint">https://ejemplo.com/lista.m3u</string>
+    <string name="tv_m3u_imported_success">Se importaron %d canales IPTV</string>
+    <string name="car_mode_title">Modo Conducción</string>
+    <string name="car_mode_desc">Interfaz simplificada con botones grandes para manejar</string>
+    <string name="car_mode_exit">Salir</string>
+    <string name="smart_shuffle_title">Aleatorio inteligente</string>
+    <string name="smart_shuffle_desc">Mezcla canciones recomendadas similares en la cola</string>
+    <string name="translate_lyrics_action">Traducir letra</string>
+    <string name="translating_lyrics_progress">Traduciendo letra…</string>
+    <string name="show_original_lyrics">Mostrar original</string>
+    <string name="eq_device_profile_saved">Perfil guardado para este dispositivo</string>
+    <string name="eq_device_profile_applied">Perfil EQ aplicado para %s</string>
 
     <!-- Live Speech Recognition / Transcriber -->
     <string name="live_transcription_title">Reconocimiento de voz en vivo</string>
@@ -1295,15 +1313,15 @@
     <string name="live_transcription_stop">Detener transcripción</string>
 
     <!-- Radio Recordings & Auto -->
-    <string name="radio_record">Record</string>
-    <string name="radio_recording">Recording…</string>
-    <string name="radio_stop_recording">Stop Recording</string>
-    <string name="radio_recordings">Radio Recordings</string>
-    <string name="radio_recording_saved">Recording saved: %s</string>
-    <string name="radio_recording_deleted">Recording deleted</string>
-    <string name="radio_delete_recording_confirm">Delete this recording?</string>
-    <string name="radio_no_recordings">No radio recordings yet</string>
-    <string name="radio_start_recording">Start recording radio</string>
+    <string name="radio_record">Grabar</string>
+    <string name="radio_recording">Grabando…</string>
+    <string name="radio_stop_recording">Detener grabación</string>
+    <string name="radio_recordings">Grabaciones de radio</string>
+    <string name="radio_recording_saved">Grabación guardada: %s</string>
+    <string name="radio_recording_deleted">Grabación eliminada</string>
+    <string name="radio_delete_recording_confirm">¿Eliminar esta grabación?</string>
+    <string name="radio_no_recordings">Aún no hay grabaciones de radio</string>
+    <string name="radio_start_recording">Iniciar grabación de radio</string>
     <string name="radio_tab_recordings">Grabaciones</string>
     <string name="radio_countries">Países</string>
     <string name="radio_top_stations">Más escuchadas</string>
@@ -1314,8 +1332,30 @@
     <string name="lyrics_transcribing_hint">Escuchando audio para generar texto en tiempo real…</string>
 
     <!-- File details -->
-    <string name="file_path">File path</string>
-    <string name="local_file_details">Local File Details</string>
-    <string name="album">Album</string>
-    <string name="duration">Duration</string>
+    <string name="file_path">Ruta del archivo</string>
+    <string name="local_file_details">Detalles del archivo local</string>
+    <string name="album">Álbum</string>
+    <string name="duration">Duración</string>
+
+    <!-- PRO_A: sleep timer close app, radio alarm, radio share -->
+    <string name="sleep_timer_close_app">Cerrar app al terminar el temporizador</string>
+    <string name="sleep_timer_close_app_desc">Cierra completamente la app y detiene la reproducción al vencer el temporizador</string>
+    <string name="alarm_source">Fuente de alarma</string>
+    <string name="radio_favorite_stations">Estaciones de radio favoritas</string>
+
+    <!-- PRO_B: radio recognition, visualizer -->
+    <string name="radio_identify_song">Identificar canción de la radio</string>
+    <string name="radio_identify_button">Identificar</string>
+    <string name="search_on_youtube_music">Buscar en YouTube Music</string>
+    <string name="search_on_spotify">Buscar en Spotify</string>
+
+    <!-- PRO_C: audio effects, Spotify to YouTube Music export -->
+    <string name="preset_normal">Normal</string>
+    <string name="preset_nightcore">Nightcore</string>
+    <string name="preset_slowed">Ralentizado</string>
+    <string name="sound_enhancements_title">Mejoras de sonido</string>
+    <string name="bass_boost_title">Refuerzo de graves</string>
+    <string name="virtualizer_title">Sonido envolvente 3D</string>
+    <string name="loudness_enhancer_title">Potenciador de volumen</string>
+    <string name="export_to_youtube_music">Exportar a YouTube Music</string>
 </resources>

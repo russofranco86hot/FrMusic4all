@@ -24,7 +24,9 @@ data class MusicAlarmEntry(
     val minute: Int,
     val playlistId: String,
     val randomSong: Boolean,
-    val nextTriggerAt: Long = -1L
+    val nextTriggerAt: Long = -1L,
+    val radioStreamUrl: String = "",
+    val radioName: String = "",
 )
 
 object MusicAlarmStore {
@@ -131,6 +133,8 @@ object MusicAlarmStore {
                     .put("playlistId", entry.playlistId)
                     .put("randomSong", entry.randomSong)
                     .put("nextTriggerAt", entry.nextTriggerAt)
+                    .put("radioStreamUrl", entry.radioStreamUrl)
+                    .put("radioName", entry.radioName)
             )
         }
         return array.toString()
@@ -149,7 +153,9 @@ object MusicAlarmStore {
                         minute = item.optInt("minute", 0).coerceIn(0, 59),
                         playlistId = item.optString("playlistId"),
                         randomSong = item.optBoolean("randomSong", false),
-                        nextTriggerAt = item.optLong("nextTriggerAt", -1L)
+                        nextTriggerAt = item.optLong("nextTriggerAt", -1L),
+                        radioStreamUrl = item.optString("radioStreamUrl", ""),
+                        radioName = item.optString("radioName", ""),
                     )
                 }.getOrNull()?.let(::add)
             }

@@ -273,8 +273,17 @@ class App :
             ).apply {
                 description = getString(R.string.update_channel_desc)
             }
+        val downloadChannel =
+            NotificationChannel(
+                "download",
+                getString(R.string.downloaded_songs),
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = getString(R.string.downloaded_songs)
+            }
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(channel)
+        nm.createNotificationChannel(downloadChannel)
     }
 
     private fun observeSettingsChanges() {
@@ -427,6 +436,29 @@ class App :
     }
 
     companion object {
+        private val activityList = java.util.Collections.synchronizedList(mutableListOf<android.app.Activity>())
+
+        fun registerActivity(activity: android.app.Activity) {
+            activityList.add(activity)
+        }
+
+        fun unregisterActivity(activity: android.app.Activity) {
+            activityList.remove(activity)
+        }
+
+        fun closeAllActivities() {
+            synchronized(activityList) {
+                activityList.forEach { activity ->
+                    runCatching {
+                        if (!activity.isFinishing && !activity.isDestroyed) {
+                            activity.finishAndRemoveTask()
+                        }
+                    }
+                }
+                activityList.clear()
+            }
+        }
+
         /** Spotify match-cache rows older than this are evicted on startup. */
         private const val SPOTIFY_MATCH_TTL_MS = 90L * 24 * 60 * 60 * 1000 // 90 days
 

@@ -625,6 +625,7 @@ fun AppearanceSettings(
                     LibraryFilter.PLAYLISTS -> stringResource(R.string.playlists)
                     LibraryFilter.PODCASTS -> stringResource(R.string.filter_podcasts)
                     LibraryFilter.LOCAL_FILES -> stringResource(R.string.filter_local_files)
+                    LibraryFilter.DOWNLOADED -> stringResource(R.string.downloaded_songs)
                     LibraryFilter.LIBRARY -> stringResource(R.string.filter_library)
                 }
             },
@@ -1023,7 +1024,7 @@ fun AppearanceSettings(
         val (pureBlackMiniPlayer, onPureBlackMiniPlayerChange) =
             rememberPreference(
                 PureBlackMiniPlayerKey,
-                defaultValue = false,
+                defaultValue = true,
             )
 
         Material3SettingsGroup(
@@ -1586,6 +1587,7 @@ fun AppearanceSettings(
                                     LibraryFilter.PODCASTS -> stringResource(R.string.filter_podcasts)
                                     LibraryFilter.LIBRARY -> stringResource(R.string.filter_library)
                                     LibraryFilter.LOCAL_FILES -> stringResource(R.string.local_files)
+                                    LibraryFilter.DOWNLOADED -> stringResource(R.string.downloaded_songs)
                                 },
                             )
                         },

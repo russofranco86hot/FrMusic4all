@@ -36,6 +36,7 @@ data class RadioStation(
         val stream = streamUrl
         val mediaId = "radio:$stream"
         val subtitleParts = mutableListOf<String>()
+        if (!state.isNullOrBlank()) subtitleParts.add(state)
         if (!country.isNullOrBlank()) subtitleParts.add(country)
         if (!tags.isNullOrBlank()) {
             val tagSummary = tags.split(",", " ").filter { it.isNotBlank() }.take(3).joinToString(", ")
@@ -43,6 +44,10 @@ data class RadioStation(
         }
         if (bitrate > 0) subtitleParts.add("$bitrate kbps")
         val subtitle = if (subtitleParts.isNotEmpty()) subtitleParts.joinToString(" • ") else "Live Radio"
+        val locationLabel = listOfNotNull(
+            state?.trim()?.takeIf { it.isNotBlank() },
+            country?.trim()?.takeIf { it.isNotBlank() },
+        ).joinToString(", ")
 
         return MediaMetadata(
             id = mediaId,
@@ -50,7 +55,7 @@ data class RadioStation(
             artists = listOf(MediaMetadata.Artist(id = null, name = subtitle)),
             duration = -1,
             thumbnailUrl = favicon?.takeIf { it.isNotBlank() },
-            album = country?.takeIf { it.isNotBlank() }?.let { MediaMetadata.Album(id = it, title = it) },
+            album = locationLabel.takeIf { it.isNotBlank() }?.let { MediaMetadata.Album(id = country ?: it, title = it) },
         )
     }
 

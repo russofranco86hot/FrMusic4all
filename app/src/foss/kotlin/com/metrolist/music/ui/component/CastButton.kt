@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.R
+import com.metrolist.music.playback.AlexaCastManager
 import com.metrolist.music.playback.SpotifyConnectManager
 
 @Composable
@@ -25,11 +26,12 @@ fun CastButton(
     tintColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     val playerConnection = LocalPlayerConnection.current
+    val isAlexaCasting by AlexaCastManager.isCasting.collectAsStateWithLifecycle()
     val isSpotifyConnected by SpotifyConnectManager.isConnected.collectAsStateWithLifecycle()
     val dlnaHandler = playerConnection?.service?.dlnaCastHandler
     val isDlnaCasting by dlnaHandler?.isCasting?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
 
-    val isAnyCasting = isSpotifyConnected || isDlnaCasting
+    val isAnyCasting = isAlexaCasting || isSpotifyConnected || isDlnaCasting
     var showPicker by remember { mutableStateOf(false) }
 
     val iconTint = if (isAnyCasting) MaterialTheme.colorScheme.primary else tintColor

@@ -150,6 +150,11 @@ fun PlayerMenu(
     val dlnaVolume by dlnaHandler?.castVolume?.collectAsStateWithLifecycle() ?: remember { mutableFloatStateOf(1f) }
     val dlnaDeviceName by dlnaHandler?.castDeviceName?.collectAsStateWithLifecycle() ?: remember { mutableStateOf<String?>(null) }
 
+    val isAlexaCasting by com.metrolist.music.playback.AlexaCastManager.isCasting.collectAsStateWithLifecycle()
+    val activeAlexaDevice by com.metrolist.music.playback.AlexaCastManager.activeDevice.collectAsStateWithLifecycle()
+    val isSpotifyConnected by com.metrolist.music.playback.SpotifyConnectManager.isConnected.collectAsStateWithLifecycle()
+    val connectedSpotifyDevice by com.metrolist.music.playback.SpotifyConnectManager.connectedDevice.collectAsStateWithLifecycle()
+
     val varispeedMode by rememberPreference(VarispeedKey, defaultValue = false)
     val qobuzEnabled by rememberPreference(com.metrolist.music.constants.EnableQobuzKey, defaultValue = false)
 
@@ -344,7 +349,14 @@ fun PlayerMenu(
                     .padding(top = 24.dp, bottom = 6.dp),
         ) {
             // Show Cast indicator when casting
-            if (isDlnaCasting && dlnaDeviceName != null) {
+            val activeEchoOrRemoteName = when {
+                isAlexaCasting -> activeAlexaDevice?.name
+                isSpotifyConnected -> connectedSpotifyDevice?.name
+                isDlnaCasting -> dlnaDeviceName
+                isCasting -> castDeviceName
+                else -> null
+            }
+            if (!activeEchoOrRemoteName.isNullOrBlank()) {
                 Row(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
@@ -354,36 +366,14 @@ fun PlayerMenu(
                             .padding(bottom = 16.dp),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.cast),
+                        painter = painterResource(R.drawable.cast_connected),
                         contentDescription = null,
                         modifier = Modifier.size(24.dp),
                         tint = MaterialTheme.colorScheme.primary,
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = stringResource(R.string.dlna_casting_to, dlnaDeviceName ?: ""),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            } else if (isCasting && castDeviceName != null) {
-                Row(
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 16.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.cast),
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = stringResource(R.string.casting_to, castDeviceName ?: ""),
+                        text = stringResource(R.string.casting_to, activeEchoOrRemoteName),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -795,6 +785,19 @@ fun PlayerMenu(
                         if (isQueueTrigger != true) {
                             add(
                                 Material3MenuItemData(
+                                    title = { Text(text = stringResource(R.string.car_mode_title)) },
+                                    description = { Text(text = stringResource(R.string.car_mode_desc)) },
+                                    icon = {
+                                        Text(text = "🚗", fontSize = 20.sp)
+                                    },
+                                    onClick = {
+                                        navController.navigate("car_mode")
+                                        onDismiss()
+                                    },
+                                ),
+                            )
+                            add(
+                                Material3MenuItemData(
                                     title = { Text(text = stringResource(R.string.equalizer)) },
                                     description = { Text(text = stringResource(R.string.equalizer_desc)) },
                                     icon = {
@@ -926,6 +929,40 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
                     },
                     valueText = { "${if (it > 0) "+" else ""}$it" },
                 )
+
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    androidx.compose.material3.FilterChip(
+                        selected = tempo == 1f && transposeValue == 0,
+                        onClick = {
+                            tempo = 1f
+                            transposeValue = 0
+                            updatePlaybackParameters()
+                        },
+                        label = { Text(stringResource(R.string.preset_normal)) }
+                    )
+                    androidx.compose.material3.FilterChip(
+                        selected = tempo == 1.25f && transposeValue == 3,
+                        onClick = {
+                            tempo = 1.25f
+                            transposeValue = 3
+                            updatePlaybackParameters()
+                        },
+                        label = { Text(stringResource(R.string.preset_nightcore)) }
+                    )
+                    androidx.compose.material3.FilterChip(
+                        selected = tempo == 0.85f && transposeValue == -2,
+                        onClick = {
+                            tempo = 0.85f
+                            transposeValue = -2
+                            updatePlaybackParameters()
+                        },
+                        label = { Text(stringResource(R.string.preset_slowed)) }
+                    )
+                }
             }
         },
     )

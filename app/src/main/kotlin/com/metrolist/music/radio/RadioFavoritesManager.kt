@@ -89,10 +89,12 @@ class RadioFavoritesManager(private val context: Context) {
                 favicon = "https://urbanaplayfm.com/favicon.ico",
             ),
         )
+
+        private val _sharedFavorites = MutableStateFlow<List<RadioStation>>(DEFAULT_STATIONS)
+        val sharedFavorites: StateFlow<List<RadioStation>> = _sharedFavorites.asStateFlow()
     }
 
-    private val _favorites = MutableStateFlow<List<RadioStation>>(emptyList())
-    val favorites: StateFlow<List<RadioStation>> = _favorites.asStateFlow()
+    val favorites: StateFlow<List<RadioStation>> = _sharedFavorites
 
     init {
         loadFavorites()
@@ -121,14 +123,14 @@ class RadioFavoritesManager(private val context: Context) {
             try {
                 val text = file.readText()
                 val list = json.decodeFromString<List<RadioStation>>(text)
-                _favorites.value = list
+                _sharedFavorites.value = list
                 return@withContext list
             } catch (e: Exception) {
                 Timber.e(e, "Failed to load radio favorites")
             }
         }
-        _favorites.value = emptyList()
-        emptyList()
+        saveFavoritesInternal(DEFAULT_STATIONS)
+        DEFAULT_STATIONS
     }
 
     fun loadFavorites() {
@@ -139,13 +141,13 @@ class RadioFavoritesManager(private val context: Context) {
                     try {
                         val text = file.readText()
                         val list = json.decodeFromString<List<RadioStation>>(text)
-                        _favorites.value = list
+                        _sharedFavorites.value = list
                     } catch (e: Exception) {
                         Timber.e(e, "Failed to load radio favorites")
-                        _favorites.value = emptyList()
+                        _sharedFavorites.value = DEFAULT_STATIONS
                     }
                 } else {
-                    _favorites.value = emptyList()
+                    saveFavoritesInternal(DEFAULT_STATIONS)
                 }
             }
         }
@@ -155,21 +157,66 @@ class RadioFavoritesManager(private val context: Context) {
         try {
             val text = json.encodeToString(list)
             getFavoritesFile().writeText(text)
-            _favorites.value = list
+            _sharedFavorites.value = list
         } catch (e: Exception) {
             Timber.e(e, "Failed to save radio favorites")
         }
     }
 
     fun isFavorite(uuid: String): Boolean {
-        return _favorites.value.any { it.stationuuid == uuid }
+        return _sharedFavorites.value.any { it.stationuuid == uuid }
+    }
+
+    fun isFavoriteByStreamOrTitle(mediaIdOrStreamUrl: String?, title: String?): Boolean {
+        val cleanStream = mediaIdOrStreamUrl?.removePrefix("radio:")?.trim().orEmpty()
+        val cleanTitle = title?.trim().orEmpty()
+        return _sharedFavorites.value.any { fav ->
+            (cleanStream.isNotBlank() && fav.streamUrl.equals(cleanStream, ignoreCase = true)) ||
+                (cleanTitle.isNotBlank() && fav.name.equals(cleanTitle, ignoreCase = true))
+        }
+    }
+
+    suspend fun toggleFavoriteByStreamOrTitle(
+        mediaIdOrStreamUrl: String?,
+        title: String?,
+        country: String?,
+        favicon: String?,
+    ): Boolean = mutex.withLock {
+        val cleanStream = mediaIdOrStreamUrl?.removePrefix("radio:")?.trim().orEmpty()
+        val cleanTitle = title?.trim().orEmpty()
+        val current = _sharedFavorites.value.toMutableList()
+        val existingIndex = current.indexOfFirst { fav ->
+            (cleanStream.isNotBlank() && fav.streamUrl.equals(cleanStream, ignoreCase = true)) ||
+                (cleanTitle.isNotBlank() && fav.name.equals(cleanTitle, ignoreCase = true))
+        }
+        val nowFavorited = if (existingIndex != -1) {
+            current.removeAt(existingIndex)
+            false
+        } else {
+            current.add(
+                0,
+                RadioStation(
+                    stationuuid = "fav_${UUID.randomUUID()}",
+                    name = cleanTitle.ifBlank { "Radio" },
+                    url = cleanStream,
+                    country = country,
+                    favicon = favicon,
+                )
+            )
+            true
+        }
+        saveFavoritesInternal(current)
+        nowFavorited
     }
 
     fun toggleFavorite(station: RadioStation) {
         scope.launch {
             mutex.withLock {
-                val current = _favorites.value.toMutableList()
-                val existingIndex = current.indexOfFirst { it.stationuuid == station.stationuuid }
+                val current = _sharedFavorites.value.toMutableList()
+                val existingIndex = current.indexOfFirst {
+                    it.stationuuid == station.stationuuid ||
+                        (station.streamUrl.isNotBlank() && it.streamUrl.equals(station.streamUrl, ignoreCase = true))
+                }
                 if (existingIndex != -1) {
                     current.removeAt(existingIndex)
                 } else {
@@ -183,8 +230,8 @@ class RadioFavoritesManager(private val context: Context) {
     fun addFavorite(station: RadioStation) {
         scope.launch {
             mutex.withLock {
-                val current = _favorites.value.toMutableList()
-                if (current.none { it.stationuuid == station.stationuuid }) {
+                val current = _sharedFavorites.value.toMutableList()
+                if (current.none { it.stationuuid == station.stationuuid || it.streamUrl.equals(station.streamUrl, ignoreCase = true) }) {
                     current.add(0, station)
                     saveFavoritesInternal(current)
                 }
@@ -195,7 +242,7 @@ class RadioFavoritesManager(private val context: Context) {
     fun removeFavorite(uuid: String) {
         scope.launch {
             mutex.withLock {
-                val current = _favorites.value.toMutableList()
+                val current = _sharedFavorites.value.toMutableList()
                 val removed = current.removeAll { it.stationuuid == uuid }
                 if (removed) {
                     saveFavoritesInternal(current)
@@ -206,7 +253,7 @@ class RadioFavoritesManager(private val context: Context) {
 
     suspend fun exportToM3U(uri: Uri): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
-            val list = _favorites.value
+            val list = _sharedFavorites.value
             context.contentResolver.openOutputStream(uri)?.use { outputStream ->
                 OutputStreamWriter(outputStream, Charsets.UTF_8).use { writer ->
                     writer.write("#EXTM3U\n")

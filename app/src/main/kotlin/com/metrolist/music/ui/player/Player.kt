@@ -11,8 +11,13 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.media.AudioManager
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.compose.foundation.focusable
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -60,6 +65,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -158,6 +164,7 @@ import com.metrolist.music.constants.SimilarContent
 import com.metrolist.music.constants.SleepTimerDefaultKey
 import com.metrolist.music.constants.SleepTimerFadeOutKey
 import com.metrolist.music.constants.SleepTimerStopAfterCurrentSongKey
+import com.metrolist.music.constants.SleepTimerCloseAppKey
 import com.metrolist.music.constants.SliderStyle
 import com.metrolist.music.constants.SliderStyleKey
 import com.metrolist.music.constants.SquigglySliderKey
@@ -248,7 +255,7 @@ fun BottomSheetPlayer(
     )
 
     val isSystemInDarkTheme = isSystemInDarkTheme()
-    val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
+    val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.ON)
     val useDarkTheme =
         remember(darkTheme, isSystemInDarkTheme) {
             if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
@@ -365,7 +372,11 @@ fun BottomSheetPlayer(
     val dlnaPosition by dlnaHandler?.castPosition?.collectAsStateWithLifecycle() ?: remember { mutableLongStateOf(0L) }
     val dlnaDuration by dlnaHandler?.castDuration?.collectAsStateWithLifecycle() ?: remember { mutableLongStateOf(0L) }
     val dlnaIsPlaying by dlnaHandler?.castIsPlaying?.collectAsState() ?: remember { mutableStateOf(false) }
-    val isAnyCasting = isCasting || isDlnaCasting
+    val isAlexaCasting by com.metrolist.music.playback.AlexaCastManager.isCasting.collectAsStateWithLifecycle()
+    val alexaIsPlaying by com.metrolist.music.playback.AlexaCastManager.isRemotePlaying.collectAsStateWithLifecycle()
+    val isSpotifyConnected by com.metrolist.music.playback.SpotifyConnectManager.isConnected.collectAsStateWithLifecycle()
+    val spotifyIsPlaying by com.metrolist.music.playback.SpotifyConnectManager.isRemotePlaying.collectAsStateWithLifecycle()
+    val isAnyCasting = isCasting || isDlnaCasting || isAlexaCasting || isSpotifyConnected
 
     val focusRequester = remember { FocusRequester() }
 
@@ -380,8 +391,10 @@ fun BottomSheetPlayer(
         }
     }
 
-    // Use Cast state when casting, otherwise local player
+    // Use Cast / Echo state when casting, otherwise local player
     val effectiveIsPlaying = when {
+        isAlexaCasting -> alexaIsPlaying
+        isSpotifyConnected -> spotifyIsPlaying
         isDlnaCasting -> dlnaIsPlaying
         isCasting -> castIsPlaying
         else -> isPlaying
@@ -616,6 +629,10 @@ fun BottomSheetPlayer(
         .getDownload(mediaMetadata?.id ?: "")
         .collectAsStateWithLifecycle(initialValue = null)
 
+    val currentSongEntity by LocalDatabase.current
+        .song(mediaMetadata?.id ?: "")
+        .collectAsStateWithLifecycle(initialValue = null)
+
     val sleepTimerEnabled =
         remember(
             playerConnection.service.sleepTimer?.triggerTime,
@@ -655,6 +672,7 @@ fun BottomSheetPlayer(
     LaunchedEffect(sleepTimerDefault) { sleepTimerValue = sleepTimerDefault }
     val sleepTimerStopAfterCurrentSong by rememberPreference(SleepTimerStopAfterCurrentSongKey, false)
     val sleepTimerFadeOut by rememberPreference(SleepTimerFadeOutKey, false)
+    val (sleepTimerCloseApp, onSleepTimerCloseAppChange) = rememberPreference(SleepTimerCloseAppKey, false)
 
 
     if (showSleepTimerDialog) {
@@ -676,6 +694,7 @@ fun BottomSheetPlayer(
                             minute = sleepTimerValue.roundToInt(),
                             stopAfterCurrentSong = sleepTimerStopAfterCurrentSong,
                             fadeOut = sleepTimerFadeOut,
+                            closeApp = sleepTimerCloseApp,
                         )
                     },
                 ) {
@@ -755,10 +774,30 @@ fun BottomSheetPlayer(
                         OutlinedIconButton(
                             onClick = {
                                 showSleepTimerDialog = false
-                                playerConnection.service.sleepTimer?.start(minute = -1)
+                                playerConnection.service.sleepTimer?.start(
+                                    minute = -1,
+                                    stopAfterCurrentSong = true,
+                                    fadeOut = sleepTimerFadeOut,
+                                    closeApp = sleepTimerCloseApp,
+                                )
                             },
                         ) {
                             Text(stringResource(R.string.end_of_song))
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.clickable { onSleepTimerCloseAppChange(!sleepTimerCloseApp) }
+                        ) {
+                            Checkbox(
+                                checked = sleepTimerCloseApp,
+                                onCheckedChange = onSleepTimerCloseAppChange
+                            )
+                            Text(
+                                text = stringResource(R.string.sleep_timer_close_app),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
                         }
                     }
                 }
@@ -971,9 +1010,373 @@ fun BottomSheetPlayer(
             )
         },
     ) {
-        val controlsContent: @Composable ColumnScope.(MediaMetadata) -> Unit = { mediaMetadata ->
+        val controlsContent: @Composable ColumnScope.(MediaMetadata) -> Unit = controlsContent@{ mediaMetadata ->
+            if (isWatch) {
+                val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
+                val isRadio = mediaMetadata.id.startsWith("radio:")
+                val isLive = isRadio || mediaMetadata.id.startsWith("tv:")
+                val isEpisode = currentSong?.song?.isEpisode == true
+                val isFavorite = if (isEpisode) currentSong?.song?.inLibrary != null else currentSong?.song?.liked == true
+                val recManager = remember { RadioRecordingManager.getInstance(context) }
+                val isRecording by recManager.isRecording.collectAsStateWithLifecycle()
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .onRotaryScrollEvent { event ->
+                            if (event.verticalScrollPixels > 0f) {
+                                audioManager?.adjustStreamVolume(
+                                    AudioManager.STREAM_MUSIC,
+                                    AudioManager.ADJUST_RAISE,
+                                    AudioManager.FLAG_SHOW_UI,
+                                )
+                            } else if (event.verticalScrollPixels < 0f) {
+                                audioManager?.adjustStreamVolume(
+                                    AudioManager.STREAM_MUSIC,
+                                    AudioManager.ADJUST_LOWER,
+                                    AudioManager.FLAG_SHOW_UI,
+                                )
+                            }
+                            true
+                        }
+                        .focusRequester(focusRequester)
+                        .focusable(),
+                ) {
+                    // Track title & artist (full width, centered)
+                    Text(
+                        text = mediaMetadata.title,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextBackgroundColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2000, velocity = 24.dp),
+                    )
+                    val artistText = mediaMetadata.artists.joinToString { it.name }.ifBlank {
+                        if (isLive) "EN VIVO" else ""
+                    }
+                    if (artistText.isNotBlank()) {
+                        Text(
+                            text = artistText,
+                            fontSize = 9.sp,
+                            color = TextBackgroundColor.copy(alpha = 0.72f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500, velocity = 24.dp),
+                        )
+                    }
+
+                    Spacer(Modifier.height(5.dp))
+
+                    // Slim progress bar for non-live tracks
+                    if (!isLive && duration != C.TIME_UNSET && duration > 0L) {
+                        val progress = (effectivePosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier
+                                .fillMaxWidth(0.86f)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(2.dp)),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = TextBackgroundColor.copy(alpha = 0.2f),
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth(0.86f),
+                        ) {
+                            Text(
+                                text = makeTimeString(effectivePosition),
+                                fontSize = 8.sp,
+                                color = TextBackgroundColor.copy(alpha = 0.65f),
+                            )
+                            Text(
+                                text = makeTimeString(duration),
+                                fontSize = 8.sp,
+                                color = TextBackgroundColor.copy(alpha = 0.65f),
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(5.dp))
+
+                    // Compact main playback controls (smaller, crisp, user-friendly)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1F1F1F))
+                                .alpha(if (canSkipPrevious && !isListenTogetherGuest) 1f else 0.4f)
+                                .clickable(enabled = canSkipPrevious && !isListenTogetherGuest) {
+                                    playerConnection.seekToPrevious()
+                                },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.skip_previous),
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                                .clickable {
+                                    if (isListenTogetherGuest) {
+                                        playerConnection.toggleMute()
+                                    } else if (isAlexaCasting || isSpotifyConnected) {
+                                        playerConnection.togglePlayPause()
+                                    } else if (isDlnaCasting) {
+                                        if (dlnaIsPlaying) dlnaHandler?.pause() else dlnaHandler?.play()
+                                    } else if (isCasting) {
+                                        if (castIsPlaying) castHandler?.pause() else castHandler?.play()
+                                    } else if (playbackState == STATE_ENDED) {
+                                        playerConnection.player.seekTo(0, 0)
+                                        playerConnection.player.playWhenReady = true
+                                    } else {
+                                        playerConnection.togglePlayPause()
+                                    }
+                                },
+                        ) {
+                            Icon(
+                                painter = painterResource(
+                                    if (isListenTogetherGuest) {
+                                        if (isMuted) R.drawable.volume_off else R.drawable.volume_up
+                                    } else if (playbackState == STATE_ENDED) {
+                                        R.drawable.replay
+                                    } else if (effectiveIsPlaying) {
+                                        R.drawable.pause
+                                    } else {
+                                        R.drawable.play
+                                    },
+                                ),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1F1F1F))
+                                .alpha(if (canSkipNext && !isListenTogetherGuest) 1f else 0.4f)
+                                .clickable(enabled = canSkipNext && !isListenTogetherGuest) {
+                                    playerConnection.seekToNext()
+                                },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.skip_next),
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+
+                    // Compact secondary action strip (small 26dp circles, 13dp icons)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        // Like
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1A1A1A))
+                                .clickable { playerConnection.toggleLike() },
+                        ) {
+                            Icon(
+                                painter = painterResource(if (isFavorite) R.drawable.favorite else R.drawable.favorite_border),
+                                contentDescription = null,
+                                tint = if (isFavorite) Color(0xFFFF5252) else Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
+
+                        // Volume Down
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1A1A1A))
+                                .clickable {
+                                    audioManager?.adjustStreamVolume(
+                                        AudioManager.STREAM_MUSIC,
+                                        AudioManager.ADJUST_LOWER,
+                                        AudioManager.FLAG_SHOW_UI,
+                                    )
+                                },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.volume_down),
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
+
+                        // Volume Up
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1A1A1A))
+                                .clickable {
+                                    audioManager?.adjustStreamVolume(
+                                        AudioManager.STREAM_MUSIC,
+                                        AudioManager.ADJUST_RAISE,
+                                        AudioManager.FLAG_SHOW_UI,
+                                    )
+                                },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.volume_up),
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
+
+                        // Lyrics (or Record for Radio)
+                        if (isRadio) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isRecording) Color.Red else Color(0xFF1A1A1A))
+                                    .clickable {
+                                        if (isRecording) {
+                                            val saved = recManager.stopRecording()
+                                            if (saved != null) {
+                                                Toast.makeText(context, context.getString(R.string.radio_recording_saved, saved.title), Toast.LENGTH_SHORT).show()
+                                            }
+                                        } else {
+                                            val streamUrl = mediaMetadata.id.removePrefix("radio:")
+                                            recManager.startRecording(mediaMetadata.title, streamUrl)
+                                        }
+                                    },
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isRecording) Color.White else Color.Red),
+                                )
+                            }
+                        } else if (!isLive) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(if (showInlineLyrics) MaterialTheme.colorScheme.primary else Color(0xFF1A1A1A))
+                                    .clickable { showInlineLyrics = !showInlineLyrics },
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.lyrics),
+                                    contentDescription = stringResource(R.string.lyrics),
+                                    tint = if (showInlineLyrics) MaterialTheme.colorScheme.onPrimary else Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(13.dp),
+                                )
+                            }
+                        }
+
+                        // Offline Download (for songs)
+                        if (!isLive) {
+                            val downloadUtil = LocalDownloadUtil.current
+                            val isDownloaded = download?.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED ||
+                                currentSongEntity?.song?.isDownloaded == true
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isDownloaded) MaterialTheme.colorScheme.primaryContainer else Color(0xFF1A1A1A))
+                                    .clickable {
+                                        if (isDownloaded) {
+                                            Toast.makeText(context, "Offline listo", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            downloadUtil.download(mediaMetadata)
+                                            Toast.makeText(context, context.getString(R.string.downloading), Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                            ) {
+                                Icon(
+                                    painter = painterResource(if (isDownloaded) R.drawable.offline else R.drawable.download),
+                                    contentDescription = stringResource(R.string.action_download),
+                                    tint = if (isDownloaded) Color(0xFF4CAF50) else Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(13.dp),
+                                )
+                            }
+                        }
+
+                        // More menu (Queue, Shuffle, Repeat, Equalizer, etc.)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1A1A1A))
+                                .clickable {
+                                    menuState.show {
+                                        PlayerMenu(
+                                            mediaMetadata = mediaMetadata,
+                                            playerBottomSheetState = state,
+                                            onShowDetailsDialog = {
+                                                mediaMetadata.id.let {
+                                                    bottomSheetPageState.show {
+                                                        ShowMediaInfo(it)
+                                                    }
+                                                }
+                                            },
+                                            onDismiss = menuState::dismiss,
+                                        )
+                                    }
+                                },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.more_horiz),
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
+                    }
+                }
+                return@controlsContent
+            }
+
             val playPauseRoundness by animateDpAsState(
-                targetValue = if (isPlaying) 24.dp else 36.dp,
+                targetValue = if (effectiveIsPlaying) 24.dp else 36.dp,
                 animationSpec = tween(durationMillis = 90, easing = LinearEasing),
                 label = "playPauseRoundness",
             )
@@ -1051,7 +1454,10 @@ fun BottomSheetPlayer(
                                         indication = null,
                                         interactionSource = remember { MutableInteractionSource() },
                                         onClick = {
-                                            if (mediaMetadata.album != null) {
+                                            if (mediaMetadata.album != null &&
+                                                !mediaMetadata.id.startsWith("radio:") &&
+                                                !mediaMetadata.id.startsWith("tv:")
+                                            ) {
                                                 state.collapseSoft()
                                                 navController.navigate("album/${mediaMetadata.album.id}")
                                             }
@@ -1293,6 +1699,41 @@ fun BottomSheetPlayer(
                             )
                         }
 
+                        val isLive = mediaMetadata.id.startsWith("radio:") || mediaMetadata.id.startsWith("tv:")
+                        if (!isLive) {
+                            val downloadUtil = LocalDownloadUtil.current
+                            val isDownloaded = download?.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED ||
+                                               currentSongEntity?.song?.isDownloaded == true
+                            val isDownloading = download?.state == androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING ||
+                                                download?.state == androidx.media3.exoplayer.offline.Download.STATE_QUEUED ||
+                                                download?.state == androidx.media3.exoplayer.offline.Download.STATE_RESTARTING
+                            FilledIconButton(
+                                onClick = {
+                                    if (isDownloaded) {
+                                        Toast.makeText(context, "Tema descargado offline. Disponible en Biblioteca -> Descargas.", Toast.LENGTH_SHORT).show()
+                                    } else if (isDownloading) {
+                                        Toast.makeText(context, context.getString(R.string.downloading), Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        downloadUtil.download(mediaMetadata)
+                                        Toast.makeText(context, "Descargando tema para escuchar sin datos (Offline)...", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                shape = middleShape,
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = if (isDownloaded) MaterialTheme.colorScheme.primaryContainer else textButtonColor,
+                                    contentColor = if (isDownloaded) MaterialTheme.colorScheme.onPrimaryContainer else iconButtonColor,
+                                ),
+                                modifier = Modifier.size(42.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(if (isDownloaded) R.drawable.offline else R.drawable.download),
+                                    contentDescription = stringResource(R.string.action_download),
+                                    modifier = Modifier.size(22.dp),
+                                    tint = if (isDownloaded) MaterialTheme.colorScheme.primary else iconButtonColor,
+                                )
+                            }
+                        }
+
                         AnimatedContent(targetState = showInlineLyrics, label = "LikeButton") { showLyrics ->
                             if (showLyrics) {
                                 val currentLyrics by playerConnection.currentLyrics.collectAsStateWithLifecycle(initialValue = null)
@@ -1484,7 +1925,91 @@ fun BottomSheetPlayer(
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(10.dp))
+
+            val currentFormat by playerConnection.currentFormat.collectAsStateWithLifecycle(initialValue = null)
+            val isLiveStream = mediaMetadata.id.startsWith("radio:") || mediaMetadata.id.startsWith("tv:")
+            val qualityBadgeText = remember(currentFormat, mediaMetadata.id) {
+                when {
+                    mediaMetadata.id.startsWith("radio:") -> "EN VIVO • RADIO"
+                    mediaMetadata.id.startsWith("tv:") -> "EN VIVO • TV / HLS"
+                    currentFormat != null -> {
+                        val fmt = currentFormat!!
+                        val codec = fmt.codecs.substringBefore(".").uppercase().ifBlank { "AUDIO" }
+                        val kbps = if (fmt.bitrate > 0) "${fmt.bitrate / 1000} kbps" else ""
+                        if (kbps.isNotEmpty()) "$codec • $kbps" else codec
+                    }
+                    else -> "EQ & Audio"
+                }
+            }
+            val isHiRes = (currentFormat?.bitrate ?: 0) >= 320_000 ||
+                currentFormat?.codecs?.contains("flac", ignoreCase = true) == true
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = playerHorizontalPadding),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isHiRes) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else TextBackgroundColor.copy(alpha = 0.12f),
+                    modifier = Modifier.clickable {
+                        state.collapseSoft()
+                        navController.navigate("equalizer")
+                    },
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.equalizer),
+                            contentDescription = null,
+                            tint = if (isHiRes) MaterialTheme.colorScheme.primary else TextBackgroundColor.copy(alpha = 0.85f),
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = qualityBadgeText,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isHiRes) MaterialTheme.colorScheme.primary else TextBackgroundColor.copy(alpha = 0.9f),
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = TextBackgroundColor.copy(alpha = 0.12f),
+                    modifier = Modifier.clickable {
+                        state.collapseSoft()
+                        navController.navigate("car_mode")
+                    },
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.speed),
+                            contentDescription = null,
+                            tint = TextBackgroundColor.copy(alpha = 0.85f),
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "Auto",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextBackgroundColor.copy(alpha = 0.9f),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
 
             when (sliderStyle) {
                 SliderStyle.DEFAULT -> {
@@ -1747,7 +2272,9 @@ fun BottomSheetPlayer(
                                         playerConnection.toggleMute()
                                         return@FilledIconButton
                                     }
-                                    if (isDlnaCasting) {
+                                    if (isAlexaCasting || isSpotifyConnected) {
+                                        playerConnection.togglePlayPause()
+                                    } else if (isDlnaCasting) {
                                         if (dlnaIsPlaying) {
                                             dlnaHandler?.pause()
                                         } else {
@@ -1898,7 +2425,9 @@ fun BottomSheetPlayer(
                                                 playerConnection.toggleMute()
                                                 return@clickable
                                             }
-                                            if (isDlnaCasting) {
+                                            if (isAlexaCasting || isSpotifyConnected) {
+                                                playerConnection.togglePlayPause()
+                                            } else if (isDlnaCasting) {
                                                 if (dlnaIsPlaying) {
                                                     dlnaHandler?.pause()
                                                 } else {
@@ -1914,7 +2443,7 @@ fun BottomSheetPlayer(
                                                 playerConnection.player.seekTo(0, 0)
                                                 playerConnection.player.playWhenReady = true
                                             } else {
-                                                playerConnection.player.togglePlayPause()
+                                                playerConnection.togglePlayPause()
                                             }
                                         }
                                         .focusRequester(focusRequester),

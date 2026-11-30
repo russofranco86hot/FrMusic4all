@@ -30,6 +30,7 @@ import com.metrolist.music.R
 import com.metrolist.music.db.MusicDatabase
 import com.metrolist.music.db.entities.Playlist
 import com.metrolist.music.di.ApplicationScope
+import com.metrolist.music.radio.RadioFavoritesManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -235,6 +236,12 @@ class PlaylistWidgetManager @Inject constructor(
             .debounce(500L)
             .onEach { refreshWidgetsFromLastState() }
             .launchIn(applicationScope)
+
+        // Also observe Radio Favorites changes so adding/removing a favorite radio updates the widget immediately
+        RadioFavoritesManager.sharedFavorites
+            .debounce(300L)
+            .onEach { refreshWidgetsFromLastState() }
+            .launchIn(applicationScope)
     }
 
     private suspend fun createRemoteViews(
@@ -335,7 +342,13 @@ class PlaylistWidgetManager @Inject constructor(
                     ?.let { getRoundedCornerBitmap(it, 30f) }
                     ?: getFallbackArtwork(item, 30f),
             )
-            views.setOnClickPendingIntent(slot.containerId, getOpenTargetIntent(item))
+            // For Radio Favorites, tapping anywhere on the card starts playing the station immediately
+            val cardClickIntent = if (item.targetType == PlaylistWidgetReceiver.TARGET_TYPE_RADIO) {
+                getPlayTargetIntent(item)
+            } else {
+                getOpenTargetIntent(item)
+            }
+            views.setOnClickPendingIntent(slot.containerId, cardClickIntent)
             views.setOnClickPendingIntent(slot.playContainerId, getPlayTargetIntent(item))
         }
     }
@@ -345,21 +358,14 @@ class PlaylistWidgetManager @Inject constructor(
         val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
 
         return when {
-            minWidth < 210 -> 0
-            minHeight < 330 -> 4
-            minWidth >= 360 -> 8
+            minWidth in 1..179 -> 0
+            minHeight >= 220 || minWidth >= 320 -> 8
             else -> 4
         }
     }
-    // The widget intentionally avoids an incomplete second row:
-    // show up to 4 playlists in one row, collapse 5-7 to 4, and only use two rows when 8 are available
+
     private fun balancedDisplayCount(available: Int, maxItems: Int): Int {
-        val capped = minOf(available, maxItems, 8)
-        return when {
-            capped >= 8 -> 8
-            capped >= 4 -> 4
-            else -> capped
-        }
+        return minOf(available, maxItems, 8)
     }
 
 
@@ -367,10 +373,14 @@ class PlaylistWidgetManager @Inject constructor(
         1 -> setOf(1, 2, 3)
         2 -> setOf(2, 3)
         3 -> setOf(3)
+        5 -> setOf(5, 6, 7)
+        6 -> setOf(6, 7)
+        7 -> setOf(7)
         else -> emptySet()
     }
 
     private suspend fun buildQuickPicks(): List<QuickPick> = withContext(Dispatchers.IO) {
+        val radioFavoritesDeferred = async { RadioFavoritesManager(context).getFavorites() }
         val speedDialItemsDeferred = async { database.speedDialDao.getAll().first() }
         val savedPlaylistsDeferred = async { database.playlistsByCreateDateAsc().first() }
         val likedSongsDeferred = async { database.likedSongsByCreateDateAsc().first() }
@@ -379,6 +389,7 @@ class PlaylistWidgetManager @Inject constructor(
 
         val result = mutableListOf<QuickPick>()
         val seen = mutableSetOf<String>()
+        val radioFavorites = radioFavoritesDeferred.await()
         val speedDialItems = speedDialItemsDeferred.await()
         val savedPlaylists = savedPlaylistsDeferred.await()
         val likedSongs = likedSongsDeferred.await()
@@ -387,6 +398,22 @@ class PlaylistWidgetManager @Inject constructor(
 
         fun add(item: QuickPick) {
             if (seen.add(item.key)) result += item
+        }
+
+        // Prioritize the user's Favorite Radio Stations so they are always selectable from the widget
+        radioFavorites.take(6).forEach { station ->
+            add(
+                QuickPick(
+                    key = "radio:${station.stationuuid.ifBlank { station.streamUrl }}",
+                    targetType = PlaylistWidgetReceiver.TARGET_TYPE_RADIO,
+                    targetId = station.stationuuid.ifBlank { station.streamUrl },
+                    title = "📻 ${station.name}",
+                    thumbnailUrl = station.favicon?.takeIf { it.isNotBlank() },
+                    fallbackIconRes = R.drawable.radio,
+                    streamUrl = station.streamUrl,
+                    country = station.country,
+                ),
+            )
         }
 
         speedDialItems
@@ -570,6 +597,7 @@ class PlaylistWidgetManager @Inject constructor(
         val background = Paint().apply {
             isAntiAlias = true
             color = when (item.targetType) {
+                PlaylistWidgetReceiver.TARGET_TYPE_RADIO -> Color.rgb(216, 67, 21)
                 PlaylistWidgetReceiver.TARGET_TYPE_LIKED -> Color.rgb(198, 40, 86)
                 PlaylistWidgetReceiver.TARGET_TYPE_DOWNLOADED -> Color.rgb(38, 128, 118)
                 PlaylistWidgetReceiver.TARGET_TYPE_TOP -> Color.rgb(122, 86, 178)
@@ -635,7 +663,16 @@ class PlaylistWidgetManager @Inject constructor(
             action = PlaylistWidgetReceiver.ACTION_PLAY_TARGET
             putExtra(PlaylistWidgetReceiver.EXTRA_TARGET_TYPE, item.targetType)
             putExtra(PlaylistWidgetReceiver.EXTRA_TARGET_ID, item.targetId)
-            putExtra(PlaylistWidgetReceiver.EXTRA_TARGET_TITLE, item.title)
+            putExtra(PlaylistWidgetReceiver.EXTRA_TARGET_TITLE, item.title.removePrefix("📻 ").trim())
+            if (item.streamUrl != null) {
+                putExtra(PlaylistWidgetReceiver.EXTRA_TARGET_STREAM_URL, item.streamUrl)
+            }
+            if (item.thumbnailUrl != null) {
+                putExtra(PlaylistWidgetReceiver.EXTRA_TARGET_FAVICON, item.thumbnailUrl)
+            }
+            if (item.country != null) {
+                putExtra(PlaylistWidgetReceiver.EXTRA_TARGET_COUNTRY, item.country)
+            }
         }
         return PendingIntent.getBroadcast(
             context,
@@ -705,6 +742,8 @@ class PlaylistWidgetManager @Inject constructor(
         val title: String,
         val thumbnailUrl: String?,
         val fallbackIconRes: Int,
+        val streamUrl: String? = null,
+        val country: String? = null,
     )
 
     private data class CardSlot(

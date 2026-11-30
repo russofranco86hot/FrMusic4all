@@ -80,6 +80,76 @@ class TvChannelsRepository(private val context: Context) {
         }
     }
 
+    suspend fun importM3uPlaylist(content: String): Int = withContext(Dispatchers.IO) {
+        val lines = content.lines()
+        val newChannels = mutableListOf<TvChannel>()
+        var currentName = ""
+        var currentLogo = ""
+        var currentGroup = ""
+        var currentId = ""
+
+        for (line in lines) {
+            val trimmed = line.trim()
+            if (trimmed.startsWith("#EXTINF:", ignoreCase = true)) {
+                val logoMatch = Regex("""tvg-logo="([^"]+)"""").find(trimmed)
+                currentLogo = logoMatch?.groupValues?.get(1) ?: ""
+                val groupMatch = Regex("""group-title="([^"]+)"""").find(trimmed)
+                currentGroup = groupMatch?.groupValues?.get(1) ?: ""
+                currentName = trimmed.substringAfterLast(",").trim()
+                currentId = "m3u_${java.util.UUID.randomUUID().toString().take(8)}"
+            } else if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+                val url = trimmed
+                val channelName = currentName.ifBlank { "Canal IPTV" }
+                val cat = when {
+                    currentGroup.contains("music", ignoreCase = true) || currentGroup.contains("música", ignoreCase = true) -> TvCategory.MUSIC
+                    currentGroup.contains("noticia", ignoreCase = true) || currentGroup.contains("news", ignoreCase = true) -> TvCategory.NEWS
+                    else -> TvCategory.STREAMING
+                }
+                newChannels.add(
+                    TvChannel(
+                        id = currentId.ifBlank { "m3u_${java.util.UUID.randomUUID().toString().take(8)}" },
+                        name = channelName,
+                        category = cat,
+                        description = if (currentGroup.isNotBlank()) currentGroup else "Canal IPTV",
+                        directStreamUrl = url,
+                        logoUrl = currentLogo,
+                        isCustom = true,
+                    )
+                )
+                currentName = ""
+                currentLogo = ""
+                currentGroup = ""
+                currentId = ""
+            }
+        }
+        if (newChannels.isNotEmpty()) {
+            val updated = (newChannels + _customChannels.value).distinctBy { it.directStreamUrl ?: it.id }
+            val text = json.encodeToString(updated)
+            customChannelsFile.writeText(text)
+            _customChannels.value = updated
+        }
+        newChannels.size
+    }
+
+    suspend fun importM3uFromUrl(url: String): Int = withContext(Dispatchers.IO) {
+        try {
+            val request = okhttp3.Request.Builder().url(url).build()
+            val client = okhttp3.OkHttpClient.Builder()
+                .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val body = response.body?.string() ?: ""
+                    return@withContext importM3uPlaylist(body)
+                }
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to import M3U from URL: $url")
+        }
+        0
+    }
+
     fun getAllChannels(): List<TvChannel> {
         return _customChannels.value + getDefaultChannels()
     }
@@ -498,15 +568,108 @@ class TvChannelsRepository(private val context: Context) {
             fallbackVideoId = "8Mw0YdKN2XY",
             logoUrl = "https://yt3.googleusercontent.com/quiero=s900-c-k-c0x00ffffff-no-rj",
         ),
+        TvChannel(
+            id = "tv_lofigirl",
+            name = "Lofi Girl",
+            category = TvCategory.MUSIC,
+            description = "beats to relax/study to • 24/7 lofi hip hop radio",
+            youtubeHandle = "@LofiGirl",
+            channelId = "UCSJ4gkVC6NrvII8umztf0Ow",
+            fallbackVideoId = "jfKfPfyJRdk",
+            logoUrl = "https://yt3.googleusercontent.com/uR79N8D2qZ0x2eYqG8s3zWj8Cg0x7xX4=s900-c-k-c0x00ffffff-no-rj",
+        ),
+        TvChannel(
+            id = "tv_cm_musica",
+            name = "CM (El Canal de la Música)",
+            category = TvCategory.MUSIC,
+            description = "Canal de televisión de música, recitales y videoclips 24hs",
+            youtubeHandle = "@cmmusica",
+            channelId = "UC3rV8pS4CgJgPqP6wP0hDkw",
+            logoUrl = "https://yt3.googleusercontent.com/cm=s900-c-k-c0x00ffffff-no-rj",
+        ),
+        TvChannel(
+            id = "tv_tomorrowland",
+            name = "Tomorrowland Radio",
+            category = TvCategory.MUSIC,
+            description = "One World Radio • The Official Sound of Tomorrowland",
+            youtubeHandle = "@Tomorrowland",
+            channelId = "UCt2GUkVkmPq8cuhj04B-yWA",
+            logoUrl = "https://yt3.googleusercontent.com/tomorrowland=s900-c-k-c0x00ffffff-no-rj",
+        ),
+        TvChannel(
+            id = "tv_kexp",
+            name = "KEXP Live Sessions",
+            category = TvCategory.MUSIC,
+            description = "Where the Music Matters • Sesiones exclusivas e indie en vivo",
+            youtubeHandle = "@kexp",
+            channelId = "UC3I2GFN_F8WudD_2jUZbojA",
+            logoUrl = "https://yt3.googleusercontent.com/kexp=s900-c-k-c0x00ffffff-no-rj",
+        ),
+        TvChannel(
+            id = "tv_chillhop",
+            name = "Chillhop Music",
+            category = TvCategory.MUSIC,
+            description = "Chillhop Radio • Jazzy & lofi hip hop beats 24/7",
+            youtubeHandle = "@ChillhopMusic",
+            channelId = "UCOxqgCwgOq3EWx80WwylB3Q",
+            logoUrl = "https://yt3.googleusercontent.com/chillhop=s900-c-k-c0x00ffffff-no-rj",
+        ),
+        TvChannel(
+            id = "tv_redbull",
+            name = "Red Bull Batalla",
+            category = TvCategory.MUSIC,
+            description = "Freestyle, batallas en vivo, cyphers y música urbana",
+            youtubeHandle = "@RedBullBatalla",
+            channelId = "UCbB3l0X1W5MkWaI7N8XyKkg",
+            logoUrl = "https://yt3.googleusercontent.com/redbull=s900-c-k-c0x00ffffff-no-rj",
+        ),
+        TvChannel(
+            id = "tv_parenlamano",
+            name = "Paren La Mano",
+            category = TvCategory.STREAMING,
+            description = "Luquitas Rodríguez, Germán Beder, Alfre Montes, Roberto Galati",
+            youtubeHandle = "@parenlamanook",
+            channelId = "UC8xO2Kz_01mYy5eKkG9uHcA",
+            logoUrl = "https://yt3.googleusercontent.com/parenlamano=s900-c-k-c0x00ffffff-no-rj",
+        ),
+        TvChannel(
+            id = "tv_eldestape",
+            name = "El Destape",
+            category = TvCategory.STREAMING,
+            description = "Roberto Navarro, El Destape 1070 y streaming de noticias",
+            youtubeHandle = "@eldestape",
+            channelId = "UC7kP_t-9m7pQ7-0n-pL6x6w",
+            logoUrl = "https://yt3.googleusercontent.com/eldestape=s900-c-k-c0x00ffffff-no-rj",
+        ),
+        TvChannel(
+            id = "tv_elnueve",
+            name = "Canal 9 (El Nueve)",
+            category = TvCategory.NEWS,
+            description = "Telenueve, Bendita y transmisión de aire en vivo",
+            youtubeHandle = "@ElNueveArgentina",
+            channelId = "UCF4uCj5o30Qn2uV-WdG9X5w",
+            logoUrl = "https://yt3.googleusercontent.com/elnueve=s900-c-k-c0x00ffffff-no-rj",
+        ),
+        TvChannel(
+            id = "tv_euronews",
+            name = "Euronews Español",
+            category = TvCategory.NEWS,
+            description = "Noticias de Europa y el mundo en directo 24 horas",
+            youtubeHandle = "@euronewses",
+            channelId = "UCyLdnH5n8Q8QdZ78k3X9XSw",
+            logoUrl = "https://yt3.googleusercontent.com/euronews=s900-c-k-c0x00ffffff-no-rj",
+        ),
     )
 
     private val resolvedCache = mutableMapOf<String, Pair<String, Long>>()
 
     suspend fun resolveStreamUri(channel: TvChannel): String? = withContext(Dispatchers.IO) {
-        // 1. Direct HLS stream if available (.m3u8 or /hls/)
-        if (!channel.directStreamUrl.isNullOrBlank() && 
-            (channel.directStreamUrl.contains(".m3u8", ignoreCase = true) || channel.directStreamUrl.contains("/hls/", ignoreCase = true))) {
-            return@withContext channel.directStreamUrl
+        // 1. Direct IPTV or custom stream URL (HLS .m3u8, /hls/, or any non-YouTube direct URL)
+        val direct = channel.directStreamUrl
+        if (!direct.isNullOrBlank() &&
+            !direct.contains("youtube.com", ignoreCase = true) &&
+            !direct.contains("youtu.be", ignoreCase = true)) {
+            return@withContext direct
         }
 
         // 2. Direct YouTube video or YouTube Live search result

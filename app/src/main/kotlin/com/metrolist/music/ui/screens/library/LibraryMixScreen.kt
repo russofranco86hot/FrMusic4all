@@ -176,16 +176,20 @@ fun LibraryMixScreen(
             songThumbnails = emptyList(),
         )
 
+    val downloadedSongs by viewModel.downloadedSongs.collectAsState()
+    val downloadPlaylistName = stringResource(R.string.offline)
     val downloadPlaylist =
-        Playlist(
-            playlist =
-                PlaylistEntity(
-                    id = UUID.randomUUID().toString(),
-                    name = stringResource(R.string.offline),
-                ),
-            songCount = 0,
-            songThumbnails = emptyList(),
-        )
+        remember(downloadedSongs, downloadPlaylistName) {
+            Playlist(
+                playlist =
+                    PlaylistEntity(
+                        id = "downloaded",
+                        name = downloadPlaylistName,
+                    ),
+                songCount = downloadedSongs.size,
+                songThumbnails = downloadedSongs.take(4).mapNotNull { it.song.thumbnailUrl },
+            )
+        }
 
     val topPlaylist =
         Playlist(

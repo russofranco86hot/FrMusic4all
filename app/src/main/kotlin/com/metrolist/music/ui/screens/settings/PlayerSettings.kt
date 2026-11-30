@@ -47,6 +47,7 @@ import com.metrolist.music.constants.CrossfadeDurationKey
 import com.metrolist.music.constants.CrossfadeEnabledKey
 import com.metrolist.music.constants.CrossfadeGaplessKey
 import com.metrolist.music.constants.AutoLoadMoreKey
+import com.metrolist.music.constants.SmartShuffleKey
 import com.metrolist.music.constants.AutoRadioQueueKey
 import com.metrolist.music.constants.AutoSkipNextOnErrorKey
 import com.metrolist.music.constants.AutoplayKey
@@ -89,6 +90,7 @@ import com.metrolist.music.constants.SleepTimerDayTimesKey
 import com.metrolist.music.ui.component.decodeDayTimes
 import com.metrolist.music.ui.component.encodeDayTimes
 import com.metrolist.music.constants.SleepTimerFadeOutKey
+import com.metrolist.music.constants.SleepTimerCloseAppKey
 import com.metrolist.music.constants.SleepTimerStopAfterCurrentSongKey
 import com.metrolist.music.ui.utils.getLoudnessLevelLabel
 
@@ -172,6 +174,10 @@ fun PlayerSettings(
     val (autoLoadMore, onAutoLoadMoreChange) = rememberPreference(
         AutoLoadMoreKey,
         defaultValue = true
+    )
+    val (smartShuffle, onSmartShuffleChange) = rememberPreference(
+        SmartShuffleKey,
+        defaultValue = false
     )
     val (autoRadioQueue, onAutoRadioQueueChange) = rememberPreference(
         AutoRadioQueueKey,
@@ -659,6 +665,10 @@ fun PlayerSettings(
             SleepTimerFadeOutKey,
             false
         )
+        val (sleepTimerCloseApp, onSleepTimerCloseAppChange) = rememberPreference(
+            SleepTimerCloseAppKey,
+            false
+        )
 
         if (showSleepTimerDialog) {
             val customDays = sleepTimerCustomDays.split(",").mapNotNull { it.toIntOrNull() }
@@ -787,6 +797,30 @@ fun PlayerSettings(
                     )
                 )
 
+                add(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.close),
+                        title = { Text(stringResource(R.string.sleep_timer_close_app)) },
+                        description = { Text(stringResource(R.string.sleep_timer_close_app_desc)) },
+                        trailingContent = {
+                            Switch(
+                                checked = sleepTimerCloseApp,
+                                onCheckedChange = onSleepTimerCloseAppChange,
+                                thumbContent = {
+                                    Icon(
+                                        painter = painterResource(
+                                            id = if (sleepTimerCloseApp) R.drawable.check else R.drawable.close
+                                        ),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(SwitchDefaults.IconSize)
+                                    )
+                                }
+                            )
+                        },
+                        onClick = { onSleepTimerCloseAppChange(!sleepTimerCloseApp) }
+                    )
+                )
+
             }
         )
 
@@ -838,6 +872,27 @@ fun PlayerSettings(
                         )
                     },
                     onClick = { onAutoLoadMoreChange(!autoLoadMore) }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.shuffle),
+                    title = { Text(stringResource(R.string.smart_shuffle_title)) },
+                    description = { Text(stringResource(R.string.smart_shuffle_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = smartShuffle,
+                            onCheckedChange = onSmartShuffleChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (smartShuffle) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onSmartShuffleChange(!smartShuffle) }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.radio),

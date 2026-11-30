@@ -1,6 +1,7 @@
 package com.metrolist.music.utils
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import com.metrolist.innertube.YouTube
 import com.metrolist.innertube.models.Thumbnail
@@ -178,13 +179,24 @@ object InnerTubeXPlayer {
         PoTokenGenerator(requireNotNull(applicationContext) { "InnerTubeXPlayer is not initialized" })
     }
 
+    private val isWatch by lazy {
+        applicationContext?.packageManager?.hasSystemFeature(PackageManager.FEATURE_WATCH) == true
+    }
+
     private val tokenProvider =
         object : TokenProvider {
-            override val capabilities =
-                TokenProviderCapabilities(
-                    providers = setOf(PoTokenProviderKind.WEB_BOTGUARD),
-                    usesWebView = true,
-                )
+            override val capabilities: TokenProviderCapabilities
+                get() = if (isWatch) {
+                    TokenProviderCapabilities(
+                        providers = emptySet(),
+                        usesWebView = false,
+                    )
+                } else {
+                    TokenProviderCapabilities(
+                        providers = setOf(PoTokenProviderKind.WEB_BOTGUARD),
+                        usesWebView = true,
+                    )
+                }
 
             override suspend fun getPoToken(
                 videoId: String,

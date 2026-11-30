@@ -10,6 +10,7 @@ import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import com.metrolist.music.lyrics.LiveSpeechTranscriber
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 @UnstableApi
 class LiveTranscriberAudioProcessor : BaseAudioProcessor() {
@@ -22,6 +23,7 @@ class LiveTranscriberAudioProcessor : BaseAudioProcessor() {
         val count = inputBuffer.remaining()
         if (LiveSpeechTranscriber.isActive) {
             val duplicate = inputBuffer.asReadOnlyBuffer()
+            duplicate.order(ByteOrder.LITTLE_ENDIAN)
             LiveSpeechTranscriber.feedPlaybackPcm(duplicate, inputAudioFormat.sampleRate, inputAudioFormat.channelCount)
         }
         val output = replaceOutputBuffer(count)

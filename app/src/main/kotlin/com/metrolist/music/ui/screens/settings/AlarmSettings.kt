@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.runtime.collectAsState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -198,9 +199,11 @@ fun AlarmSettingsSection(showTitle: Boolean = true) {
             } else {
                 addAll(
                     alarms.map { alarm ->
-                        val playlistTitle =
-                            playlists.firstOrNull { it.id == alarm.playlistId }?.title
-                                ?: selectPlaylistText
+                        val sourceTitle = if (alarm.radioStreamUrl.isNotBlank()) {
+                            alarm.radioName.ifBlank { "Radio" }
+                        } else {
+                            playlists.firstOrNull { it.id == alarm.playlistId }?.title ?: selectPlaylistText
+                        }
                         val triggerText =
                             if (alarm.nextTriggerAt > 0L) {
                                 DateTimeFormatter.ofPattern("EEE, HH:mm", locale)
@@ -212,9 +215,11 @@ fun AlarmSettingsSection(showTitle: Boolean = true) {
                                 notScheduledText
                             }
                         val description = buildString {
-                            append(playlistTitle)
-                            append(" • ")
-                            append(if (alarm.randomSong) randomEnabledText else randomDisabledText)
+                            append(sourceTitle)
+                            if (alarm.radioStreamUrl.isBlank()) {
+                                append(" • ")
+                                append(if (alarm.randomSong) randomEnabledText else randomDisabledText)
+                            }
                             append("\n")
                             append(stringResource(R.string.alarm_next_prefix, triggerText))
                         }
@@ -349,13 +354,17 @@ private fun AlarmEditorDialog(
     var hour by remember { mutableIntStateOf(existing?.hour ?: 7) }
     var minute by remember { mutableIntStateOf(existing?.minute ?: 0) }
     var playlistId by remember { mutableStateOf(existing?.playlistId.orEmpty()) }
+    var radioStreamUrl by remember { mutableStateOf(existing?.radioStreamUrl.orEmpty()) }
+    var radioName by remember { mutableStateOf(existing?.radioName.orEmpty()) }
     var randomSong by remember { mutableStateOf(existing?.randomSong ?: false) }
+
+    val radioFavorites by com.metrolist.music.radio.RadioFavoritesManager.sharedFavorites.collectAsState()
 
     val hasSameTimeAlarm = remember(hour, minute, existing, allAlarms) {
         allAlarms.any { it.id != existing?.id && it.hour == hour && it.minute == minute }
     }
     val selectedPlaylist = playlists.firstOrNull { it.id == playlistId }
-    val hasValidPlaylist = selectedPlaylist != null
+    val hasValidSource = (selectedPlaylist != null && radioStreamUrl.isBlank()) || radioStreamUrl.isNotBlank()
 
     if (showTimePickerDialog) {
         AlarmTimePickerDialog(
@@ -374,26 +383,100 @@ private fun AlarmEditorDialog(
     if (showPlaylistDialog) {
         DefaultDialog(
             onDismiss = { showPlaylistDialog = false },
-            title = { Text(stringResource(R.string.alarm_playlist)) },
+            title = { Text(stringResource(R.string.alarm_source)) },
             buttons = {
                 TextButton(onClick = { showPlaylistDialog = false }) {
                     Text(stringResource(android.R.string.ok))
                 }
             }
         ) {
-            if (playlists.isEmpty()) {
-                Text(noPlaylistsText)
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 380.dp)
-                ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+            ) {
+                if (radioFavorites.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = stringResource(R.string.radio_favorite_stations),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    }
+                    items(
+                        items = radioFavorites,
+                        key = { station: com.metrolist.music.radio.RadioStation -> "radio_${station.stationuuid.ifBlank { station.streamUrl }}" }
+                    ) { station: com.metrolist.music.radio.RadioStation ->
+                        val selected = radioStreamUrl == station.streamUrl
+                        Card(
+                            onClick = {
+                                radioStreamUrl = station.streamUrl
+                                radioName = station.name
+                                playlistId = ""
+                                showPlaylistDialog = false
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                                }
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = station.name,
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = station.country ?: "Live Radio",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (selected) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.check),
+                                        contentDescription = stringResource(R.string.alarm_selected),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Text(
+                        text = stringResource(R.string.playlists),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
+                    )
+                }
+
+                if (playlists.isEmpty()) {
+                    item {
+                        Text(noPlaylistsText, modifier = Modifier.padding(vertical = 8.dp))
+                    }
+                } else {
                     items(items = playlists, key = { it.id }) { playlist ->
-                        val selected = playlist.id == playlistId
+                        val selected = playlist.id == playlistId && radioStreamUrl.isBlank()
                         Card(
                             onClick = {
                                 playlistId = playlist.id
+                                radioStreamUrl = ""
+                                radioName = ""
                                 showPlaylistDialog = false
                             },
                             modifier = Modifier
@@ -459,12 +542,12 @@ private fun AlarmEditorDialog(
                 Text(stringResource(android.R.string.cancel))
             }
             TextButton(
-                enabled = !hasSameTimeAlarm && hasValidPlaylist,
+                enabled = !hasSameTimeAlarm && hasValidSource,
                 onClick = {
                     if (hasSameTimeAlarm) {
                         return@TextButton
                     }
-                    if (!hasValidPlaylist) {
+                    if (!hasValidSource) {
                         Toast.makeText(context, selectPlaylistText, Toast.LENGTH_SHORT).show()
                         return@TextButton
                     }
@@ -474,6 +557,8 @@ private fun AlarmEditorDialog(
                             hour = hour,
                             minute = minute,
                             playlistId = playlistId,
+                            radioStreamUrl = radioStreamUrl,
+                            radioName = radioName,
                             randomSong = randomSong
                         )
                     )
@@ -509,29 +594,32 @@ private fun AlarmEditorDialog(
 
             HorizontalDivider()
 
-            OutlinedButton(
-                onClick = {
-                    if (playlists.isEmpty()) {
-                        Toast.makeText(context, noPlaylistsText, Toast.LENGTH_SHORT).show()
-                    } else {
-                        showPlaylistDialog = true
-                    }
-                },
-                enabled = playlists.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(text = selectedPlaylist?.title ?: selectPlaylistText)
+            val currentSourceLabel = if (radioStreamUrl.isNotBlank()) {
+                radioName.ifBlank { "Radio" }
+            } else {
+                selectedPlaylist?.title ?: selectPlaylistText
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+            OutlinedButton(
+                onClick = {
+                    showPlaylistDialog = true
+                },
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = stringResource(R.string.alarm_random_song),
-                    modifier = Modifier.weight(1f)
-                )
-                AlarmSwitch(checked = randomSong, onCheckedChange = { randomSong = it })
+                Text(text = currentSourceLabel)
+            }
+
+            if (radioStreamUrl.isBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.alarm_random_song),
+                        modifier = Modifier.weight(1f)
+                    )
+                    AlarmSwitch(checked = randomSong, onCheckedChange = { randomSong = it })
+                }
             }
 
             if (hasSameTimeAlarm) {

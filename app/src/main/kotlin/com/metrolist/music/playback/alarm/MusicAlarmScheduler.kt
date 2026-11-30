@@ -15,7 +15,7 @@ object MusicAlarmScheduler {
         // waking the app process and writing to DataStore on every BOOT_COMPLETED broadcast when
         // the user never set up an alarm (see issue #32). After a reboot AlarmManager entries are
         // cleared by the system anyway, so there is nothing to cancel in that case.
-        if (alarms.none { it.enabled && it.playlistId.isNotBlank() }) return
+        if (alarms.none { it.enabled && (it.playlistId.isNotBlank() || it.radioStreamUrl.isNotBlank()) }) return
         scheduleAll(context, alarms)
     }
 
@@ -26,7 +26,7 @@ object MusicAlarmScheduler {
             cancel(context, alarmId)
         }
         val updated = alarms.map { alarm ->
-            if (!alarm.enabled || alarm.playlistId.isBlank()) {
+            if (!alarm.enabled || (alarm.playlistId.isBlank() && alarm.radioStreamUrl.isBlank())) {
                 alarm.copy(nextTriggerAt = -1L)
             } else {
                 val triggerAtMillis = nextTriggerMillis(alarm.hour, alarm.minute)
@@ -58,6 +58,8 @@ object MusicAlarmScheduler {
             .putExtra(MusicService.EXTRA_ALARM_ID, alarm.id)
             .putExtra(MusicService.EXTRA_ALARM_PLAYLIST_ID, alarm.playlistId)
             .putExtra(MusicService.EXTRA_ALARM_RANDOM_SONG, alarm.randomSong)
+            .putExtra(MusicService.EXTRA_ALARM_RADIO_STREAM_URL, alarm.radioStreamUrl)
+            .putExtra(MusicService.EXTRA_ALARM_RADIO_NAME, alarm.radioName)
 
         return foregroundServicePendingIntent(context, alarm.id, intent)
     }

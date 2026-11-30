@@ -12,27 +12,42 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import com.metrolist.music.playback.MusicService
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import javax.inject.Inject
 
+@AndroidEntryPoint
 class MusicWidgetReceiver : AppWidgetProvider() {
+
+    @Inject
+    lateinit var widgetManager: MetrolistWidgetManager
 
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        // Only trigger update through MusicService if it's already running
-        // This prevents BackgroundServiceStartNotAllowedException on Android 14+
         if (MusicService.isRunning) {
             val intent = Intent(context, MusicService::class.java).apply {
                 action = ACTION_UPDATE_WIDGET
             }
             try {
                 context.startService(intent)
-            } catch (e: Exception) {
-                // Service might be restricted in background
+                return
+            } catch (_: Exception) {
             }
         }
-        // If service is not running, widget shows default layout until user opens app
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                widgetManager.updateIdleWidgets()
+            } catch (_: Exception) {
+            } finally {
+                pendingResult.finish()
+            }
+        }
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -42,15 +57,23 @@ class MusicWidgetReceiver : AppWidgetProvider() {
         newOptions: Bundle
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
-        // Trigger widget update when size changes
         if (MusicService.isRunning) {
             val intent = Intent(context, MusicService::class.java).apply {
                 action = ACTION_UPDATE_WIDGET
             }
             try {
                 context.startService(intent)
-            } catch (e: Exception) {
-                // Service might be restricted in background
+                return
+            } catch (_: Exception) {
+            }
+        }
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                widgetManager.updateIdleWidgets()
+            } catch (_: Exception) {
+            } finally {
+                pendingResult.finish()
             }
         }
     }

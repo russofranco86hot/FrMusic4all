@@ -5,6 +5,7 @@
 
 package com.metrolist.music.ui.player
 
+import android.content.pm.PackageManager
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
@@ -148,7 +149,7 @@ private fun calculateThumbnailDimensions(
 ): ThumbnailDimensions {
     val effectiveHorizontalPadding = if (isWatch) 10.dp else horizontalPadding
     val effectiveSize = if (isWatch) {
-        minOf(containerWidth, containerHeight) * 0.52f
+        minOf(containerWidth, containerHeight) * 0.48f
     } else if (isLandscape) {
         minOf(containerWidth, containerHeight) - (effectiveHorizontalPadding * 2)
     } else {
@@ -158,7 +159,7 @@ private fun calculateThumbnailDimensions(
         itemWidth = containerWidth,
         containerSize = containerWidth,
         thumbnailSize = effectiveSize,
-        cornerRadius = if (isWatch) 16.dp else cornerRadius * 2
+        cornerRadius = if (isWatch) 14.dp else cornerRadius * 2
     )
 }
 
@@ -548,7 +549,9 @@ private fun ThumbnailItem(
     val currentMediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val isTvChannel = item.mediaId.startsWith("tv:") ||
             item.mediaMetadata.title?.startsWith("TV:") == true ||
-            (currentMediaMetadata?.artists?.any { it.name == "Streaming" || it.name == "Noticias & Aire" } == true)
+            item.mediaId.contains(".m3u8", ignoreCase = true) ||
+            item.mediaId.startsWith("m3u_") ||
+            (currentMediaMetadata?.artists?.any { it.name == "Streaming" || it.name == "Noticias & Aire" || it.name == "Música" || it.name.contains("IPTV", ignoreCase = true) } == true)
     var isVideoMode by remember(item.mediaId) { mutableStateOf(isTvChannel) }
 
     Box(
@@ -628,7 +631,7 @@ private fun ThumbnailItem(
 
             if (hidePlayerThumbnail) {
                 HiddenThumbnailPlaceholder(textBackgroundColor = textBackgroundColor)
-            } else if (isCurrentPlaying && (isHls || playerConnection.player.videoFormat != null)) {
+            } else if (isCurrentPlaying && (isHls || isTvChannel || playerConnection.player.videoFormat != null)) {
                 if (isVideoMode) {
                     AndroidView(
                         factory = { ctx ->
@@ -654,116 +657,126 @@ private fun ThumbnailItem(
                         cropArtwork = cropAlbumArt
                     )
                 }
-            } else if (isCurrentPlaying && isYouTubeVideoId) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    key(ytVideoId) {
-                        AndroidView(
-                            factory = { ctx ->
-                                WebView(ctx).apply {
-                                    layoutParams = ViewGroup.LayoutParams(
-                                        ViewGroup.LayoutParams.MATCH_PARENT,
-                                        ViewGroup.LayoutParams.MATCH_PARENT,
-                                    )
-                                    setBackgroundColor(android.graphics.Color.BLACK)
-                                    settings.apply {
-                                        javaScriptEnabled = true
-                                        domStorageEnabled = true
-                                        mediaPlaybackRequiresUserGesture = false
-                                        loadWithOverviewMode = true
-                                        useWideViewPort = true
-                                        databaseEnabled = true
-                                        userAgentString = "Mozilla/5.0 (Linux; Android 14; SM-S931B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36"
-                                    }
-
-                                    val css = """
-                                        header, #header, ytm-header, ytm-pivot-bar-renderer, .pivot-bar,
-                                        #comments, ytm-comment-section-renderer, #related, ytm-item-section-renderer,
-                                        .engagement-panel, ytm-engagement-panel-section-list-renderer,
-                                        ytm-mobile-topbar-renderer, ytm-app #header, .ghost-header,
-                                        ytm-playlist-panel-renderer, ytm-reel-shelf-renderer,
-                                        ytm-feed-filter-chip-bar-renderer, ytm-item-section-header-renderer {
-                                            display: none !important;
-                                        }
-                                        body, html, ytm-app, #app {
-                                            background-color: #000000 !important;
-                                            overflow: hidden !important;
-                                            margin: 0 !important;
-                                            padding: 0 !important;
-                                            width: 100vw !important;
-                                            height: 100vh !important;
-                                        }
-                                        #player-container-id, .player-container, #player, .html5-video-player, video {
-                                            position: fixed !important;
-                                            top: 0 !important;
-                                            left: 0 !important;
-                                            width: 100vw !important;
-                                            height: 100vh !important;
-                                            z-index: 999999 !important;
-                                            object-fit: contain !important;
-                                            background: #000 !important;
-                                        }
-                                    """.trimIndent().replace("\n", " ")
-
-                                    val injectJs = """
-                                        (function() {
-                                            var style = document.getElementById('frmusic-yt-style');
-                                            if (!style) {
-                                                style = document.createElement('style');
-                                                style.id = 'frmusic-yt-style';
-                                                style.type = 'text/css';
-                                                style.innerHTML = '$css';
-                                                document.head.appendChild(style);
+            } else if (isCurrentPlaying && isYouTubeVideoId && isVideoMode && !context.packageManager.hasSystemFeature(PackageManager.FEATURE_WATCH)) {
+                var webViewFailed by remember(ytVideoId) { mutableStateOf(false) }
+                if (webViewFailed) {
+                    val artworkUriToUse = if (!currentMediaThumbnail.isNullOrBlank()) {
+                        currentMediaThumbnail
+                    } else {
+                        item.mediaMetadata.artworkUri?.toString()
+                    }
+                    ThumbnailImage(
+                        artworkUri = artworkUriToUse,
+                        cropArtwork = cropAlbumArt
+                    )
+                } else {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        key(ytVideoId) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    try {
+                                        WebView(ctx).apply {
+                                            layoutParams = ViewGroup.LayoutParams(
+                                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                            )
+                                            setBackgroundColor(android.graphics.Color.BLACK)
+                                            settings.apply {
+                                                javaScriptEnabled = true
+                                                domStorageEnabled = true
+                                                mediaPlaybackRequiresUserGesture = false
+                                                loadWithOverviewMode = true
+                                                useWideViewPort = true
+                                                databaseEnabled = true
+                                                userAgentString = "Mozilla/5.0 (Linux; Android 14; SM-S931B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36"
                                             }
-                                            function ensurePlay() {
-                                                var v = document.querySelector('video');
-                                                if (v && v.paused) {
-                                                    v.play().catch(function(){});
+
+                                            val css = """
+                                                header, #header, ytm-header, ytm-pivot-bar-renderer, .pivot-bar,
+                                                #comments, ytm-comment-section-renderer, #related, ytm-item-section-renderer,
+                                                .engagement-panel, ytm-engagement-panel-section-list-renderer,
+                                                ytm-mobile-topbar-renderer, ytm-app #header, .ghost-header,
+                                                ytm-playlist-panel-renderer, ytm-reel-shelf-renderer,
+                                                ytm-feed-filter-chip-bar-renderer, ytm-item-section-header-renderer {
+                                                    display: none !important;
+                                                }
+                                                body, html, ytm-app, #app {
+                                                    background-color: #000000 !important;
+                                                    overflow: hidden !important;
+                                                    margin: 0 !important;
+                                                    padding: 0 !important;
+                                                    width: 100vw !important;
+                                                    height: 100vh !important;
+                                                }
+                                                #player-container-id, .player-container, #player, .html5-video-player, video {
+                                                    position: fixed !important;
+                                                    top: 0 !important;
+                                                    left: 0 !important;
+                                                    width: 100vw !important;
+                                                    height: 100vh !important;
+                                                    z-index: 999999 !important;
+                                                    object-fit: contain !important;
+                                                    background: #000 !important;
+                                                }
+                                            """.trimIndent().replace("\n", " ")
+
+                                            val injectJs = """
+                                                (function() {
+                                                    var style = document.getElementById('frmusic-yt-style');
+                                                    if (!style) {
+                                                        style = document.createElement('style');
+                                                        style.id = 'frmusic-yt-style';
+                                                        style.type = 'text/css';
+                                                        style.innerHTML = '$css';
+                                                        document.head.appendChild(style);
+                                                    }
+                                                    function ensurePlay() {
+                                                        var v = document.querySelector('video');
+                                                        if (v && v.paused) {
+                                                            v.play().catch(function(){});
+                                                        }
+                                                    }
+                                                    ensurePlay();
+                                                    setInterval(ensurePlay, 1000);
+                                                })();
+                                            """.trimIndent()
+
+                                            webChromeClient = WebChromeClient()
+                                            webViewClient = object : WebViewClient() {
+                                                override fun onPageFinished(view: WebView?, url: String?) {
+                                                    super.onPageFinished(view, url)
+                                                    view?.evaluateJavascript(injectJs, null)
                                                 }
                                             }
-                                            ensurePlay();
-                                            setInterval(ensurePlay, 1000);
-                                        })();
-                                    """.trimIndent()
 
-                                    webChromeClient = WebChromeClient()
-                                    webViewClient = object : WebViewClient() {
-                                        override fun onPageFinished(view: WebView?, url: String?) {
-                                            super.onPageFinished(view, url)
-                                            view?.evaluateJavascript(injectJs, null)
+                                            loadUrl("https://m.youtube.com/watch?v=$ytVideoId")
                                         }
+                                    } catch (t: Throwable) {
+                                        webViewFailed = true
+                                        android.view.View(ctx)
                                     }
-
-                                    loadUrl("https://m.youtube.com/watch?v=$ytVideoId")
-                                }
-                            },
-                            update = { webView ->
-                                val isPlaying = playerConnection.player.isPlaying
-                                val jsCommand = if (isPlaying) {
-                                    "(function(){ var v = document.querySelector('video'); if (v && v.paused) v.play(); })()"
-                                } else {
-                                    "(function(){ var v = document.querySelector('video'); if (v && !v.paused) v.pause(); })()"
-                                }
-                                webView.evaluateJavascript(jsCommand, null)
-                            },
-                            onRelease = { webView ->
-                                webView.stopLoading()
-                                webView.loadUrl("about:blank")
-                                webView.destroy()
-                            },
-                            modifier = if (isVideoMode) Modifier.fillMaxSize() else Modifier.size(1.dp).alpha(0.01f),
-                        )
-                    }
-
-                    if (!isVideoMode) {
-                        val artworkUriToUse = if (!currentMediaThumbnail.isNullOrBlank()) {
-                            currentMediaThumbnail
-                        } else {
-                            item.mediaMetadata.artworkUri?.toString()
+                                },
+                                update = { webView ->
+                                    if (webView is WebView) {
+                                        val isPlaying = playerConnection.player.isPlaying
+                                        val jsCommand = if (isPlaying) {
+                                            "(function(){ var v = document.querySelector('video'); if (v && v.paused) v.play(); })()"
+                                        } else {
+                                            "(function(){ var v = document.querySelector('video'); if (v && !v.paused) v.pause(); })()"
+                                        }
+                                        webView.evaluateJavascript(jsCommand, null)
+                                    }
+                                },
+                                onRelease = { webView ->
+                                    if (webView is WebView) {
+                                        webView.stopLoading()
+                                        webView.loadUrl("about:blank")
+                                        webView.destroy()
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         }
-                        ThumbnailImage(
-                            artworkUri = artworkUriToUse,
-                            cropArtwork = cropAlbumArt
-                        )
                     }
                 }
             } else {

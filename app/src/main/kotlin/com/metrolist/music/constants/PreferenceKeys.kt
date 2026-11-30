@@ -139,6 +139,7 @@ enum class LoudnessLevel(
 }
 
 val AutoLoadMoreKey = booleanPreferencesKey("autoLoadMore")
+val SmartShuffleKey = booleanPreferencesKey("smartShuffle")
 val AutoRadioQueueKey = booleanPreferencesKey("autoRadioQueue")
 val DisableLoadMoreWhenRepeatAllKey = booleanPreferencesKey("disableLoadMoreWhenRepeatAll")
 val AutoDownloadOnLikeKey = booleanPreferencesKey("autoDownloadOnLike")
@@ -558,6 +559,13 @@ val PlayerVolumeKey = floatPreferencesKey("playerVolume")
 val SleepTimerDefaultKey = floatPreferencesKey("sleepTimerDefault")
 val SleepTimerStopAfterCurrentSongKey = booleanPreferencesKey("sleepTimerStopAfterCurrentSong")
 val SleepTimerFadeOutKey = booleanPreferencesKey("sleepTimerFadeOut")
+val SleepTimerCloseAppKey = booleanPreferencesKey("sleepTimerCloseApp")
+val BassBoostEnabledKey = booleanPreferencesKey("bassBoostEnabled")
+val BassBoostStrengthKey = intPreferencesKey("bassBoostStrength")
+val VirtualizerEnabledKey = booleanPreferencesKey("virtualizerEnabled")
+val VirtualizerStrengthKey = intPreferencesKey("virtualizerStrength")
+val LoudnessEnabledKey = booleanPreferencesKey("loudnessEnabled")
+val LoudnessGainKey = intPreferencesKey("loudnessGain")
 val RepeatModeKey = intPreferencesKey("repeatMode")
 
 val SearchSourceKey = stringPreferencesKey("searchSource")

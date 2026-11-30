@@ -16,11 +16,15 @@ class MusicAlarmReceiver : BroadcastReceiver() {
         val alarmId = intent.getStringExtra(MusicService.EXTRA_ALARM_ID).orEmpty()
         val playlistId = intent.getStringExtra(MusicService.EXTRA_ALARM_PLAYLIST_ID).orEmpty()
         val randomSong = intent.getBooleanExtra(MusicService.EXTRA_ALARM_RANDOM_SONG, false)
+        val radioStreamUrl = intent.getStringExtra(MusicService.EXTRA_ALARM_RADIO_STREAM_URL).orEmpty()
+        val radioName = intent.getStringExtra(MusicService.EXTRA_ALARM_RADIO_NAME).orEmpty()
         val serviceIntent = Intent(context, MusicService::class.java)
             .setAction(MusicService.ACTION_ALARM_TRIGGER)
             .putExtra(MusicService.EXTRA_ALARM_ID, alarmId)
             .putExtra(MusicService.EXTRA_ALARM_PLAYLIST_ID, playlistId)
             .putExtra(MusicService.EXTRA_ALARM_RANDOM_SONG, randomSong)
+            .putExtra(MusicService.EXTRA_ALARM_RADIO_STREAM_URL, radioStreamUrl)
+            .putExtra(MusicService.EXTRA_ALARM_RADIO_NAME, radioName)
         ContextCompat.startForegroundService(context, serviceIntent)
         CoroutineScope(Dispatchers.IO).launch {
             try {

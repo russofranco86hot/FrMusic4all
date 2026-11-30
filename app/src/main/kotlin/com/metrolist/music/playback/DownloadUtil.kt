@@ -14,6 +14,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
@@ -25,6 +26,7 @@ import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import com.metrolist.innertube.YouTube
 import com.metrolist.innertube.models.SongItem
+import com.metrolist.innertube.models.YouTubeClient
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.music.constants.AudioQuality
 import com.metrolist.music.constants.AudioQualityKey
@@ -115,19 +117,77 @@ constructor(
             }
             val cacheGeneration = songUrlCache.generation(mediaId)
 
-            val playbackData = runBlocking(Dispatchers.IO) {
+            val playbackDataResult = runBlocking(Dispatchers.IO) {
                 val song = database.songEntity(mediaId)
-                InnerTubeXPlayer.playerResponseForPlayback(
+                val hints = ContentHints(
+                    isExplicit = song?.explicit,
+                    isUploaded = song?.isUploaded,
+                )
+                val res = InnerTubeXPlayer.playerResponseForPlayback(
                     mediaId,
                     audioQuality = audioQuality,
                     connectivityManager = connectivityManager,
-                    contentHints = ContentHints(
-                        isExplicit = song?.explicit,
-                        isUploaded = song?.isUploaded,
-                    ),
+                    contentHints = hints,
                     allowBoundedRange = false,
                 )
-            }.getOrThrow()
+                if (res.isFailure) {
+                    Timber.tag(TAG).w("Download: allowBoundedRange=false failed for $mediaId, retrying with allowBoundedRange=true")
+                    InnerTubeXPlayer.playerResponseForPlayback(
+                        mediaId,
+                        audioQuality = audioQuality,
+                        connectivityManager = connectivityManager,
+                        contentHints = hints,
+                        allowBoundedRange = true,
+                    )
+                } else {
+                    res
+                }
+            }
+
+            val playbackData = playbackDataResult.getOrNull()
+            if (playbackData == null) {
+                Timber.tag(TAG).w("Download: InnerTubeX failed for $mediaId, attempting direct YouTube player fallback")
+                val fallbackDirectUrl = runBlocking(Dispatchers.IO) {
+                    try {
+                        val clients = listOf(
+                            YouTubeClient.TVHTML5,
+                            YouTubeClient.ANDROID,
+                            YouTubeClient.IOS,
+                            YouTubeClient.WEB,
+                        )
+                        for (c in clients) {
+                            val resp = YouTube.player(mediaId, client = c).getOrNull() ?: continue
+                            val formats = (resp.streamingData?.adaptiveFormats.orEmpty() + resp.streamingData?.formats.orEmpty())
+                            val audio = formats.filter { it.isAudio && !it.url.isNullOrBlank() }.maxByOrNull { it.bitrate }
+                            if (audio?.url != null) return@runBlocking audio.url
+                        }
+                    } catch (e: Exception) {
+                        Timber.tag(TAG).w(e, "Fallback stream download resolution failed for $mediaId")
+                    }
+                    null
+                } ?: run {
+                    playbackDataResult.getOrThrow()
+                    error("No playable stream found for $mediaId")
+                }
+
+                database.query {
+                    val existing = getSongByIdBlocking(mediaId)?.song
+                    val updatedSong = existing ?: SongEntity(
+                        id = mediaId,
+                        title = "Unknown",
+                        duration = 0,
+                        thumbnailUrl = null,
+                        dateDownload = null,
+                        isDownloaded = false,
+                    )
+                    upsert(updatedSong)
+                }
+
+                return@Factory dataSpec.buildUpon()
+                    .setUri(fallbackDirectUrl.toUri())
+                    .setKey(mediaId)
+                    .build()
+            }
             val format = playbackData.format
 
             val actualContentLength =
@@ -257,6 +317,15 @@ constructor(
                             when (download.state) {
                                 Download.STATE_COMPLETED -> {
                                     removeFromPlayerCache(download.request.id)
+                                    val id = download.request.id
+                                    val downloadedBytes = download.bytesDownloaded
+                                    if (downloadedBytes > 0) {
+                                        try {
+                                            val mutations = ContentMetadataMutations()
+                                            ContentMetadataMutations.setContentLength(mutations, downloadedBytes)
+                                            downloadCache.applyContentMetadataMutations(id, mutations)
+                                        } catch (_: Exception) {}
+                                    }
                                     database.updateDownloadedInfo(download.request.id, true, LocalDateTime.now())
                                 }
                                 Download.STATE_FAILED,
