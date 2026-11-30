@@ -27,14 +27,14 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build GMS Debug APK
-        run: ./gradlew :app:assembleGmsDebug
+      - name: Build Phone (GMS) and Wear OS Debug APKs
+        run: ./gradlew :app:assembleGmsDebug :app:assembleWearDebug
 
       - name: Rename APK for release
         run: |
           mkdir -p output
           cp app/build/outputs/apk/gms/debug/app-gms-debug.apk output/FrMusic4all.apk
-          cp app/build/outputs/apk/gms/debug/app-gms-debug.apk output/FrMusic4all-WearOS.apk
+          cp app/build/outputs/apk/wear/debug/app-wear-debug.apk output/FrMusic4all-WearOS.apk
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
