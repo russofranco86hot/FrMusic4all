@@ -554,7 +554,7 @@ private fun TvChannelCard(
                 contentAlignment = Alignment.Center,
             ) {
                 AsyncImage(
-                    model = channel.logoUrl,
+                    model = channel.artworkUrl,
                     contentDescription = channel.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),

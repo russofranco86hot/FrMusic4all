@@ -1165,7 +1165,7 @@ constructor(
                                     MediaMetadata.Builder()
                                         .setTitle(channel.name)
                                         .setSubtitle(channel.description ?: context.getString(R.string.tv_streaming))
-                                        .setArtworkUri(channel.logoUrl.toUri())
+                                        .setArtworkUri(channel.artworkUrl.toUri())
                                         .setIsPlayable(true)
                                         .setIsBrowsable(false)
                                         .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
@@ -1301,7 +1301,7 @@ constructor(
                                         title = channel.name,
                                         artists = listOf(com.metrolist.music.models.MediaMetadata.Artist(name = channel.category.displayName, id = null)),
                                         duration = -1,
-                                        thumbnailUrl = channel.logoUrl,
+                                        thumbnailUrl = channel.artworkUrl,
                                     )
                                     val mediaItem = metadata.toMediaItem().buildUpon()
                                         .setUri(streamUrl.toUri())
@@ -1623,7 +1623,7 @@ constructor(
                                 title = channel.name,
                                 artists = listOf(com.metrolist.music.models.MediaMetadata.Artist(name = channel.category.displayName, id = null)),
                                 duration = -1,
-                                thumbnailUrl = channel.logoUrl,
+                                thumbnailUrl = channel.artworkUrl,
                             )
                             val mediaItem = metadata.toMediaItem().buildUpon()
                                 .setUri(streamUrl.toUri())
@@ -1727,7 +1727,7 @@ constructor(
                 MediaMetadata.Builder()
                     .setTitle(channel.name)
                     .setSubtitle(channel.description.ifBlank { channel.category.displayName })
-                    .setArtworkUri(channel.logoUrl.takeIf { it.isNotBlank() }?.toUri())
+                    .setArtworkUri(channel.artworkUrl.takeIf { it.isNotBlank() }?.toUri())
                     .setIsPlayable(true)
                     .setIsBrowsable(false)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)

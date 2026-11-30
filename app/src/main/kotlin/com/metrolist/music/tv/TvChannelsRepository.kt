@@ -176,7 +176,6 @@ class TvChannelsRepository(private val context: Context) {
             youtubeHandle = "@luzutv",
             channelId = "UCTHaNTsP7hsVgBxARZTuajw",
             fallbackVideoId = "UoSHrgK3LaQ",
-            logoUrl = "https://yt3.googleusercontent.com/4qKjBqFw_iYkC4q1YjKq3kG9qN9n5vE=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_olga",
@@ -186,7 +185,6 @@ class TvChannelsRepository(private val context: Context) {
             youtubeHandle = "@olgaenvivo_",
             channelId = "UC7mJ2EDXFomeDIRFu5FtEbA",
             fallbackVideoId = "HmPYnPYiIrI",
-            logoUrl = "https://yt3.googleusercontent.com/9nF_z5lX4Bq1v2q7b=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_urbana",
@@ -204,7 +202,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Hay Algo Ahí, Escucho Ofertas, Dinastía, Periodismo Puro",
             youtubeHandle = "@somosblender",
             fallbackVideoId = "YHkCxXWeTx8",
-            logoUrl = "https://yt3.googleusercontent.com/4yZ3q9nF=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_gelatina",
@@ -213,7 +210,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Pedro Rosemblat, Fábrica de Junkies, Gelatina en Vivo",
             youtubeHandle = "@gelatina",
             fallbackVideoId = "UL5qiPazNB0",
-            logoUrl = "https://yt3.googleusercontent.com/gelatina=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_bondi",
@@ -221,7 +217,6 @@ class TvChannelsRepository(private val context: Context) {
             category = TvCategory.STREAMING,
             description = "Ángel de Brito, Ángel Responde, El Ejército de LAM",
             youtubeHandle = "@bondi_live",
-            logoUrl = "https://yt3.googleusercontent.com/bondi=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_vorterix",
@@ -229,7 +224,6 @@ class TvChannelsRepository(private val context: Context) {
             category = TvCategory.STREAMING,
             description = "Mario Pergolini, Maldición Va a Ser un Día Hermoso, Rock & Pop",
             youtubeHandle = "@vorterix",
-            logoUrl = "https://yt3.googleusercontent.com/vorterix=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_neura",
@@ -237,7 +231,6 @@ class TvChannelsRepository(private val context: Context) {
             category = TvCategory.STREAMING,
             description = "Alejandro Fantino, Multiverso Fantino, Troncal",
             youtubeHandle = "@neuramedia",
-            logoUrl = "https://yt3.googleusercontent.com/neura=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_carajo",
@@ -246,7 +239,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Daniel Parisini, La Misa, Toda, stream libertario",
             youtubeHandle = "@carajostream",
             fallbackVideoId = "WAMgW8A_4A8",
-            logoUrl = "https://yt3.googleusercontent.com/carajo=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_cenital",
@@ -255,7 +247,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Periodismo independiente, streaming y política",
             youtubeHandle = "@cenitalcom",
             fallbackVideoId = "ySeQ8bdkzmM",
-            logoUrl = "https://yt3.googleusercontent.com/cenital=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_futurock",
@@ -264,7 +255,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Julia Mengolini, Mal Aconsejados, Segurola",
             youtubeHandle = "@futurockok",
             fallbackVideoId = "whFZzHcs3qQ",
-            logoUrl = "https://yt3.googleusercontent.com/futurock=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_azzaro",
@@ -273,7 +263,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Flavio Azzaro, El Loco y el Cuerdo, fútbol y debate",
             youtubeHandle = "@FlavioAzzaro",
             fallbackVideoId = "ox_ZnKfYfyo",
-            logoUrl = "https://yt3.googleusercontent.com/azzaro=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_lacasa",
@@ -282,7 +271,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Rumis, Lizardo Ponce, Zaira Nara, Sol Pérez",
             youtubeHandle = "@somoslacasaok",
             channelId = "UC4u0BhsSi33PS20_1JHiC5A",
-            logoUrl = "https://yt3.googleusercontent.com/lacasa=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_republicaz",
@@ -291,7 +279,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Canal de streaming con programas de entretenimiento y actualidad",
             youtubeHandle = "@republicaz",
             channelId = "UCmk9kjghfkM3k8I6jioDr3g",
-            logoUrl = "https://yt3.googleusercontent.com/republicaz=s900-c-k-c0x00ffffff-no-rj",
         ),
 
         // === CANALES DE NOTICIAS & AIRE (news.net.ar) ===
@@ -303,7 +290,6 @@ class TvChannelsRepository(private val context: Context) {
             youtubeHandle = "@todonoticias",
             fallbackVideoId = "cb12KmMMDJA",
             directStreamUrl = "https://live-01-01-tn.vodgc.net/TN_DAI_Beta/index.m3u8",
-            logoUrl = "https://yt3.googleusercontent.com/tn=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_c5n",
@@ -312,7 +298,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "La realidad en vivo, Minuto Uno, El Diario",
             youtubeHandle = "@c5n",
             fallbackVideoId = "j6oh4Kqz3UM",
-            logoUrl = "https://yt3.googleusercontent.com/c5n=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_lanacion",
@@ -321,7 +306,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Actualidad, análisis político, debates y primicias",
             youtubeHandle = "@lanacion",
             fallbackVideoId = "FEWZjXJ7M0c",
-            logoUrl = "https://yt3.googleusercontent.com/lanacion=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_cronica",
@@ -330,7 +314,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Firme junto al pueblo con las placas rojas en vivo",
             youtubeHandle = "@cronica",
             fallbackVideoId = "hw4uHyct4vg",
-            logoUrl = "https://yt3.googleusercontent.com/cronica=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_a24",
@@ -338,8 +321,6 @@ class TvChannelsRepository(private val context: Context) {
             category = TvCategory.NEWS,
             description = "Noticias, móviles y análisis en vivo",
             youtubeHandle = "@A24com",
-            directStreamUrl = "https://vmf.edge-apps.net/embed/live.php?streamname=a24-100056&autoplay=true&mute=true",
-            logoUrl = "https://yt3.googleusercontent.com/a24=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_canal26",
@@ -348,7 +329,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Noticias internacionales y nacionales 24 horas",
             youtubeHandle = "@canal26",
             fallbackVideoId = "C_RnFD6xiX8",
-            logoUrl = "https://yt3.googleusercontent.com/canal26=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_telefe",
@@ -357,7 +337,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "El noticiero más visto de la televisión abierta",
             youtubeHandle = "@telefenoticias",
             fallbackVideoId = "XhAYcYpPzTc",
-            logoUrl = "https://yt3.googleusercontent.com/telefe=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_eltrece",
@@ -366,7 +345,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Telenoche, Mediodía Noticias, eltrece en vivo",
             youtubeHandle = "@eltrece",
             fallbackVideoId = "UVNvBIEKpBs",
-            logoUrl = "https://yt3.googleusercontent.com/eltrece=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_tvpublica",
@@ -375,7 +353,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Televisión Pública Argentina en vivo",
             youtubeHandle = "@TVPublicaArgentina",
             fallbackVideoId = "3cPk5XFtl_w",
-            logoUrl = "https://yt3.googleusercontent.com/tvpublica=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_america2",
@@ -384,7 +361,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Señal en vivo de América TV",
             youtubeHandle = "@AmericaTV",
             fallbackVideoId = "zcWXboTnous",
-            logoUrl = "https://yt3.googleusercontent.com/americatv=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_canaldelaciudad",
@@ -393,7 +369,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Canal público de la Ciudad de Buenos Aires",
             youtubeHandle = "@CanaldelaCiudad",
             fallbackVideoId = "VHCnqfdX-t0",
-            logoUrl = "https://yt3.googleusercontent.com/canaldelaciudad=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_infobae",
@@ -402,7 +377,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Entrevistas, móviles e información minuto a minuto",
             youtubeHandle = "@Infobae",
             fallbackVideoId = "SD9AsLucZLg",
-            logoUrl = "https://yt3.googleusercontent.com/infobae=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_cadena3",
@@ -411,7 +385,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Transmisión audiovisual de Cadena 3",
             youtubeHandle = "@Cadena3Argentina",
             fallbackVideoId = "Hi06OnRcwDY",
-            logoUrl = "https://yt3.googleusercontent.com/cadena3=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_canalrural",
@@ -420,7 +393,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "El canal del campo, la producción y los mercados",
             youtubeHandle = "@canalrural",
             fallbackVideoId = "EED_GN6fuMQ",
-            logoUrl = "https://yt3.googleusercontent.com/canalrural=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_diputados",
@@ -429,7 +401,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Transmisiones en vivo de la Cámara de Diputados de la Nación",
             youtubeHandle = "@DiputadosTVArgentina",
             fallbackVideoId = "GlS1fG8VhUg",
-            logoUrl = "https://yt3.googleusercontent.com/diputadostv=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_senado",
@@ -438,7 +409,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Sesiones y comisiones del Senado de la Nación",
             youtubeHandle = "@SenadoTVArgentina",
             fallbackVideoId = "zFJitU6vBE0",
-            logoUrl = "https://yt3.googleusercontent.com/senadotv=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_encuentro",
@@ -447,7 +417,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Canal educativo y cultural del Estado argentino",
             youtubeHandle = "@CanalEncuentro",
             fallbackVideoId = "xFbrQRratWc",
-            logoUrl = "https://yt3.googleusercontent.com/encuentro=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_pakapaka",
@@ -456,7 +425,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "El canal infantil público argentino",
             youtubeHandle = "@CanalPakapaka",
             fallbackVideoId = "J_OahpT0aDQ",
-            logoUrl = "https://yt3.googleusercontent.com/pakapaka=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_deportv",
@@ -465,7 +433,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "El canal público de deportes de Argentina",
             youtubeHandle = "@canaldeportv",
             fallbackVideoId = "pvaxvxIw6zI",
-            logoUrl = "https://yt3.googleusercontent.com/deportv=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_dw",
@@ -474,7 +441,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Noticias de Alemania y el mundo en español",
             youtubeHandle = "@dwespanol",
             fallbackVideoId = "jRnqxURJ120",
-            logoUrl = "https://yt3.googleusercontent.com/dw=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_france24",
@@ -483,7 +449,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Noticias internacionales 24 horas",
             youtubeHandle = "@france24espanol",
             fallbackVideoId = "l8PMl7tUDIE",
-            logoUrl = "https://yt3.googleusercontent.com/france24=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_rtve",
@@ -492,7 +457,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Canal 24 horas de Radio Televisión Española",
             youtubeHandle = "@rtvenoticias",
             fallbackVideoId = "ku09JnYKhz0",
-            logoUrl = "https://yt3.googleusercontent.com/rtve=s900-c-k-c0x00ffffff-no-rj",
         ),
 
         // === RADIOS CON ESTUDIO / CÁMARA (news.net.ar) ===
@@ -502,7 +466,6 @@ class TvChannelsRepository(private val context: Context) {
             category = TvCategory.NEWS,
             description = "Estudio en vivo con cámara de Radio Mitre",
             channelId = "UCYvINPByAdCcpA0sWrF3I_w",
-            logoUrl = "https://yt3.googleusercontent.com/mitre=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_lared",
@@ -510,7 +473,6 @@ class TvChannelsRepository(private val context: Context) {
             category = TvCategory.NEWS,
             description = "Estudio en vivo de Radio La Red",
             channelId = "UCs1U5lRXvUJHn0CgXI6oXAw",
-            logoUrl = "https://yt3.googleusercontent.com/lared=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_radioconvos",
@@ -518,7 +480,6 @@ class TvChannelsRepository(private val context: Context) {
             category = TvCategory.NEWS,
             description = "Reynaldo Sietecase, Ernesto Tenembaum, Alejandro Bercovich",
             channelId = "UCxDteokWBemJvLI_I0VUGdA",
-            logoUrl = "https://yt3.googleusercontent.com/radioconvos=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_radio10",
@@ -526,7 +487,6 @@ class TvChannelsRepository(private val context: Context) {
             category = TvCategory.NEWS,
             description = "Gustavo Sylvestre, Jorge Rial, Baby Etchecopar",
             channelId = "UCJozD5RVug7EZdTjqkGISYQ",
-            logoUrl = "https://yt3.googleusercontent.com/radio10=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_la100",
@@ -534,7 +494,6 @@ class TvChannelsRepository(private val context: Context) {
             category = TvCategory.MUSIC,
             description = "Santiago del Moro, Guido Kaczka, Maju Lozano",
             channelId = "UC2zO2jZCDplwm8SVsXUcxCQ",
-            logoUrl = "https://yt3.googleusercontent.com/la100=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_pop",
@@ -542,7 +501,6 @@ class TvChannelsRepository(private val context: Context) {
             category = TvCategory.MUSIC,
             description = "Beto Casella, La Negra Vernaci, Ronnie Arias",
             channelId = "UCtc_WjDRwCrZSEq2WEwD7XQ",
-            logoUrl = "https://yt3.googleusercontent.com/pop=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_vale",
@@ -550,7 +508,6 @@ class TvChannelsRepository(private val context: Context) {
             category = TvCategory.MUSIC,
             description = "Música romántica y latina en vivo",
             channelId = "UC1Oa7gHuqzGHB90FPb0ssPA",
-            logoUrl = "https://yt3.googleusercontent.com/vale=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_mega",
@@ -558,7 +515,6 @@ class TvChannelsRepository(private val context: Context) {
             category = TvCategory.MUSIC,
             description = "Puro Rock Nacional con cámara en estudio",
             channelId = "UCtloZ7xFNO9O114pkoV9a5g",
-            logoUrl = "https://yt3.googleusercontent.com/mega=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_quiero",
@@ -566,7 +522,6 @@ class TvChannelsRepository(private val context: Context) {
             category = TvCategory.MUSIC,
             description = "Canal de videos y música latina",
             fallbackVideoId = "8Mw0YdKN2XY",
-            logoUrl = "https://yt3.googleusercontent.com/quiero=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_lofigirl",
@@ -576,7 +531,6 @@ class TvChannelsRepository(private val context: Context) {
             youtubeHandle = "@LofiGirl",
             channelId = "UCSJ4gkVC6NrvII8umztf0Ow",
             fallbackVideoId = "jfKfPfyJRdk",
-            logoUrl = "https://yt3.googleusercontent.com/uR79N8D2qZ0x2eYqG8s3zWj8Cg0x7xX4=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_cm_musica",
@@ -585,7 +539,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Canal de televisión de música, recitales y videoclips 24hs",
             youtubeHandle = "@cmmusica",
             channelId = "UC3rV8pS4CgJgPqP6wP0hDkw",
-            logoUrl = "https://yt3.googleusercontent.com/cm=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_tomorrowland",
@@ -594,7 +547,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "One World Radio • The Official Sound of Tomorrowland",
             youtubeHandle = "@Tomorrowland",
             channelId = "UCt2GUkVkmPq8cuhj04B-yWA",
-            logoUrl = "https://yt3.googleusercontent.com/tomorrowland=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_kexp",
@@ -603,7 +555,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Where the Music Matters • Sesiones exclusivas e indie en vivo",
             youtubeHandle = "@kexp",
             channelId = "UC3I2GFN_F8WudD_2jUZbojA",
-            logoUrl = "https://yt3.googleusercontent.com/kexp=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_chillhop",
@@ -612,7 +563,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Chillhop Radio • Jazzy & lofi hip hop beats 24/7",
             youtubeHandle = "@ChillhopMusic",
             channelId = "UCOxqgCwgOq3EWx80WwylB3Q",
-            logoUrl = "https://yt3.googleusercontent.com/chillhop=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_redbull",
@@ -621,7 +571,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Freestyle, batallas en vivo, cyphers y música urbana",
             youtubeHandle = "@RedBullBatalla",
             channelId = "UCbB3l0X1W5MkWaI7N8XyKkg",
-            logoUrl = "https://yt3.googleusercontent.com/redbull=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_parenlamano",
@@ -630,7 +579,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Luquitas Rodríguez, Germán Beder, Alfre Montes, Roberto Galati",
             youtubeHandle = "@parenlamanook",
             channelId = "UC8xO2Kz_01mYy5eKkG9uHcA",
-            logoUrl = "https://yt3.googleusercontent.com/parenlamano=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_eldestape",
@@ -639,7 +587,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Roberto Navarro, El Destape 1070 y streaming de noticias",
             youtubeHandle = "@eldestape",
             channelId = "UC7kP_t-9m7pQ7-0n-pL6x6w",
-            logoUrl = "https://yt3.googleusercontent.com/eldestape=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_elnueve",
@@ -648,7 +595,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Telenueve, Bendita y transmisión de aire en vivo",
             youtubeHandle = "@ElNueveArgentina",
             channelId = "UCF4uCj5o30Qn2uV-WdG9X5w",
-            logoUrl = "https://yt3.googleusercontent.com/elnueve=s900-c-k-c0x00ffffff-no-rj",
         ),
         TvChannel(
             id = "tv_euronews",
@@ -657,7 +603,6 @@ class TvChannelsRepository(private val context: Context) {
             description = "Noticias de Europa y el mundo en directo 24 horas",
             youtubeHandle = "@euronewses",
             channelId = "UCyLdnH5n8Q8QdZ78k3X9XSw",
-            logoUrl = "https://yt3.googleusercontent.com/euronews=s900-c-k-c0x00ffffff-no-rj",
         ),
     )
 

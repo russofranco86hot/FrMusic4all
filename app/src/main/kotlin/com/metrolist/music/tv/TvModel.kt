@@ -20,7 +20,13 @@ data class TvChannel(
     val logoUrl: String = "",
     val isFavorite: Boolean = false,
     val isCustom: Boolean = false,
-)
+) {
+    /** Logo if known, otherwise the thumbnail of the fallback live video. */
+    val artworkUrl: String
+        get() = logoUrl.ifBlank {
+            fallbackVideoId?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }.orEmpty()
+        }
+}
 
 @Serializable
 enum class TvCategory(val displayName: String) {

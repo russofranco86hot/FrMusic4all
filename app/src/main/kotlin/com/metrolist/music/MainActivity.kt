@@ -642,8 +642,13 @@ class MainActivity : FragmentActivity() {
 
         val isWatch = remember {
             packageManager.hasSystemFeature(PackageManager.FEATURE_WATCH) ||
-            (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_WATCH ||
-            resources.configuration.isScreenRound
+            (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_WATCH
+        }
+
+        val isTv = remember {
+            packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+            packageManager.hasSystemFeature(PackageManager.FEATURE_TELEVISION) ||
+            (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
         }
 
         val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.ON)
@@ -880,7 +885,7 @@ class MainActivity : FragmentActivity() {
                 val isLandscape = configuration.containerDpSize.width > configuration.containerDpSize.height
                 val isTablet = configuration.containerDpSize.width >= 600.dp
 
-                val showRail = (isLandscape || isTablet) && !inSearchScreen && !isWatch
+                val showRail = (isLandscape || isTablet || isTv) && !inSearchScreen && !isWatch
 
                 val navPadding =
                     if (shouldShowNavigationBar && !showRail) {

@@ -187,7 +187,7 @@ class TvStreamingViewModel @Inject constructor(
                     title = channel.name,
                     artists = listOf(MediaMetadata.Artist(name = channel.category.displayName, id = null)),
                     duration = -1,
-                    thumbnailUrl = channel.logoUrl,
+                    thumbnailUrl = channel.artworkUrl,
                 )
 
                 playerConnection.playQueue(
