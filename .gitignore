@@ -11,3 +11,8 @@ local.properties
 app/persistent-debug.keystore
 *.apk
 release/
+
+# Claves de firma: NUNCA versionar
+*.jks
+*.keystore
+keystore.properties
