@@ -8,6 +8,8 @@ if (ksPath) {
     def count    = (System.getenv("FRAPPS_BUILD_COUNT") ?: "0") as int
 
     allprojects {
+        // El lint "vital" de release crashea en varios repos (AGP/Gradle) y no aporta a un APK ya firmado: se omite en CI
+        tasks.configureEach { t -> if (t.name.startsWith("lintVital")) { t.enabled = false } }
         plugins.withId("com.android.application") {
             def comps = extensions.findByName("androidComponents")
             if (comps != null) {
@@ -18,7 +20,7 @@ if (ksPath) {
                     cfg.keyAlias = keyAlias
                     cfg.keyPassword = keyPass
                     dsl.buildTypes.configureEach { bt -> bt.signingConfig = cfg }
-                    dsl.productFlavors.configureEach { fl -> fl.signingConfig = null }
+                    dsl.productFlavors.configureEach { fl -> if (fl.signingConfig != null) { fl.signingConfig = cfg } }
 
                     // versionCode = el original del repo + nº de commits (crece SIEMPRE con cada commit, conserva el esquema 1xxxx/2xxxx)
                     def dc = dsl.defaultConfig
