@@ -1,4 +1,3 @@
 /build
 *.keystore
-!persistent-debug.keystore
 src/main/cpp/vibrafp/third_party/fftw-android/
