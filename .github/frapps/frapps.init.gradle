@@ -1,0 +1,32 @@
+// FrApps — firma genérica + versión automática por commit (lo instala el CI; no toca los build.gradle del repo).
+// Solo actúa si FRAPPS_KEYSTORE_PATH está definido (secretos presentes). Si no, el repo compila con su firma propia.
+def ksPath = System.getenv("FRAPPS_KEYSTORE_PATH")
+if (ksPath) {
+    def ksPass   = System.getenv("FRAPPS_KEYSTORE_PASSWORD")
+    def keyAlias = System.getenv("FRAPPS_KEY_ALIAS")
+    def keyPass  = System.getenv("FRAPPS_KEY_PASSWORD") ?: ksPass
+    def count    = (System.getenv("FRAPPS_BUILD_COUNT") ?: "0") as int
+
+    allprojects {
+        plugins.withId("com.android.application") {
+            def comps = extensions.findByName("androidComponents")
+            if (comps != null) {
+                comps.finalizeDsl { dsl ->
+                    def cfg = dsl.signingConfigs.maybeCreate("frapps")
+                    cfg.storeFile = new File(ksPath)
+                    cfg.storePassword = ksPass
+                    cfg.keyAlias = keyAlias
+                    cfg.keyPassword = keyPass
+                    dsl.buildTypes.configureEach { bt -> bt.signingConfig = cfg }
+                    dsl.productFlavors.configureEach { fl -> fl.signingConfig = null }
+
+                    // versionCode = el original del repo + nº de commits (crece SIEMPRE con cada commit, conserva el esquema 1xxxx/2xxxx)
+                    def dc = dsl.defaultConfig
+                    dc.versionCode = (dc.versionCode ?: 0) + count
+                    if (dc.versionName) dc.versionName = "${dc.versionName}+${count}".toString()
+                    println "[FrApps] ${project.path}: firma ${keyAlias}, versionCode ${dc.versionCode}, versionName ${dc.versionName}"
+                }
+            }
+        }
+    }
+}

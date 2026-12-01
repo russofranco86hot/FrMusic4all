@@ -40,6 +40,15 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: FrApps signing + version
+        env:
+          FRAPPS_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          FRAPPS_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          FRAPPS_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          FRAPPS_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: bash .github/frapps/setup.sh
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
