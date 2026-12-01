@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -61,3 +61,58 @@ jobs:
           path: ${{ matrix.apk }}
           if-no-files-found: error
           retention-days: 14
+
+  release:
+    name: Publish release
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read app version
+        id: version
+        run: |
+          VERSION=$(grep -m1 'versionName = ' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}-build.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Download phone APK
+        uses: actions/download-artifact@v4
+        with:
+          name: FrMusic4all-phone-${{ github.sha }}
+          path: dist/phone
+
+      - name: Download Wear OS APK
+        uses: actions/download-artifact@v4
+        with:
+          name: FrMusic4all-WearOS-${{ github.sha }}
+          path: dist/wear
+
+      - name: Rename APKs
+        run: |
+          V=${{ steps.version.outputs.version }}
+          mkdir -p output
+          cp dist/phone/app-gms-debug.apk "output/FrMusic4all-$V.apk"
+          cp dist/wear/app-wear-debug.apk "output/FrMusic4all-WearOS-$V.apk"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: FrMusic4all ${{ steps.version.outputs.version }}
+          make_latest: true
+          generate_release_notes: true
+          body: |
+            ### FrMusic4all ${{ steps.version.outputs.version }}
+
+            Build automático #${{ github.run_number }} del commit ${{ github.sha }}.
+
+            - **Celulares, tablets, Android TV y Android Auto:** `FrMusic4all-${{ steps.version.outputs.version }}.apk`
+            - **Relojes Wear OS:** `FrMusic4all-WearOS-${{ steps.version.outputs.version }}.apk` (instalar vía ADB o Wear Installer)
+          files: |
+            output/FrMusic4all-${{ steps.version.outputs.version }}.apk
+            output/FrMusic4all-WearOS-${{ steps.version.outputs.version }}.apk
