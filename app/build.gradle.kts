@@ -122,11 +122,10 @@ android {
         }
         create("release") {
             val localKeystore = file("keystore/release.keystore")
-            val franotadorKeystore = file("D:/GitHub/FRanotador/keystore.jks")
-            storeFile = if (localKeystore.exists()) localKeystore else franotadorKeystore
-            storePassword = System.getenv("STORE_PASSWORD") ?: "franotadorpass"
-            keyAlias = System.getenv("KEY_ALIAS") ?: "franotador"
-            keyPassword = System.getenv("KEY_PASSWORD") ?: "franotadorpass"
+            storeFile = if (localKeystore.exists()) localKeystore else null
+            storePassword = System.getenv("STORE_PASSWORD") ?: System.getenv("FRAPPS_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("KEY_ALIAS") ?: System.getenv("FRAPPS_KEY_ALIAS")
+            keyPassword = System.getenv("KEY_PASSWORD") ?: System.getenv("FRAPPS_KEY_PASSWORD")
         }
         getByName("debug") {
             keyAlias = "androiddebugkey"
