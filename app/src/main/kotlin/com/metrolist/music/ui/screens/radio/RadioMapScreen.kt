@@ -177,5 +177,5 @@ private fun buildMapHtml(context: android.content.Context): String {
     fun asset(name: String) = context.assets.open("radio_map/$name").bufferedReader().use { it.readText() }
     val css = asset("leaflet.css") + asset("MarkerCluster.css") + asset("MarkerCluster.Default.css")
     val js = asset("leaflet.js") + "\n" + asset("leaflet.markercluster.js")
-    return asset("map.html").replace("{{CSS}}") { css }.replace("{{JS}}") { js }
+    return asset("map.html").replace("{{CSS}}", css).replace("{{JS}}", js)
 }
