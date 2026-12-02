@@ -28,6 +28,8 @@ data class RadioStation(
     @SerialName("codec") val codec: String? = null,
     @SerialName("bitrate") val bitrate: Int = 0,
     @SerialName("clickcount") val clickcount: Int = 0,
+    @SerialName("geo_lat") val geoLat: Double? = null,
+    @SerialName("geo_long") val geoLong: Double? = null,
 ) {
     val streamUrl: String
         get() = urlResolved?.takeIf { it.isNotBlank() } ?: url

@@ -60,6 +60,24 @@ class RadioViewModel @Inject constructor(
     private val _stations = MutableStateFlow<List<RadioStation>>(emptyList())
     val stations: StateFlow<List<RadioStation>> = _stations.asStateFlow()
 
+    private val _geoStations = MutableStateFlow<List<RadioStation>>(emptyList())
+    val geoStations: StateFlow<List<RadioStation>> = _geoStations.asStateFlow()
+
+    private val _isGeoLoading = MutableStateFlow(false)
+    val isGeoLoading: StateFlow<Boolean> = _isGeoLoading.asStateFlow()
+
+    fun loadGeoStations() {
+        if (_isGeoLoading.value || _geoStations.value.isNotEmpty()) return
+        _isGeoLoading.value = true
+        viewModelScope.launch {
+            try {
+                _geoStations.value = RadioBrowserClient.getGeoStations()
+            } finally {
+                _isGeoLoading.value = false
+            }
+        }
+    }
+
     private val _countries = MutableStateFlow<List<RadioCountry>>(emptyList())
     val countries: StateFlow<List<RadioCountry>> = _countries.asStateFlow()
 

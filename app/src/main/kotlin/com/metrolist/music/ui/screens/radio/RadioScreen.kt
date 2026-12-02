@@ -189,6 +189,20 @@ fun RadioScreen(
         }
     }
 
+    var showMap by remember { mutableStateOf(false) }
+    if (showMap) {
+        val geoStations by viewModel.geoStations.collectAsState()
+        val isGeoLoading by viewModel.isGeoLoading.collectAsState()
+        androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.loadGeoStations() }
+        RadioMapScreen(
+            stations = geoStations,
+            isLoading = isGeoLoading,
+            onPlay = playStation,
+            onClose = { showMap = false },
+        )
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -319,6 +333,17 @@ fun RadioScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        Icon(
+                            painter = painterResource(R.drawable.language),
+                            contentDescription = stringResource(R.string.radio_map_open),
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier
+                                .focusHighlight(CircleShape)
+                                .clip(CircleShape)
+                                .clickable { showMap = true }
+                                .padding(8.dp),
+                        )
+
                         com.metrolist.music.ui.component.CastButton(
                             tintColor = MaterialTheme.colorScheme.onBackground,
                         )

@@ -99,6 +99,19 @@ object RadioBrowserClient {
         }
     }
 
+    /** Most voted stations that publish coordinates, for the world map. */
+    suspend fun getGeoStations(limit: Int = 2000): List<RadioStation> = withContext(Dispatchers.IO) {
+        val path = "/json/stations/search?has_geo_info=true&order=votes&reverse=true&hidebroken=true&limit=$limit"
+        val body = fetchString(path) ?: return@withContext emptyList()
+        try {
+            json.decodeFromString<List<RadioStation>>(body)
+                .filter { it.geoLat != null && it.geoLong != null }
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to decode geo radio stations")
+            emptyList()
+        }
+    }
+
     suspend fun getCountries(limit: Int = 80): List<RadioCountry> = withContext(Dispatchers.IO) {
         val body = fetchString("/json/countries?order=stationcount&reverse=true&limit=$limit") ?: return@withContext emptyList()
         try {

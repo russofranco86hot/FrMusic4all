@@ -1232,6 +1232,10 @@
     <string name="radio_tab_top">Más escuchadas</string>
     <string name="radio_tab_countries">Países</string>
     <string name="radio_tab_genres">Géneros</string>
+    <string name="radio_map_title">Mapa de radios</string>
+    <string name="radio_map_open">Elegir radio en el mapa</string>
+    <string name="radio_map_play">▶ Reproducir</string>
+    <string name="radio_map_empty">No se pudieron cargar las radios del mapa</string>
     <string name="radio_search_hint">Buscar emisoras de radio…</string>
     <string name="radio_export_favorites">Exportar M3U</string>
     <string name="radio_import_favorites">Importar M3U</string>
