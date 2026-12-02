@@ -45,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -78,7 +80,7 @@ import kotlin.math.sqrt
 import kotlin.math.tan
 
 private const val TILE_SIZE_DP = 256.0
-private const val MIN_ZOOM = 1.5f
+private const val MIN_ZOOM = 0.7f
 private const val MAX_ZOOM = 17f
 private const val CLUSTER_CELL_DP = 44.0
 private const val TAP_RADIUS_DP = 28f
@@ -126,10 +128,9 @@ private object TileLoader {
     suspend fun load(z: Int, x: Int, y: Int): ImageBitmap? = withContext(Dispatchers.IO) {
         val key = "$z/$x/$y"
         memory.get(key)?.let { return@withContext it }
-        val subdomain = "abcd"[(x + y) % 4]
         val request = Request.Builder()
-            .url("https://$subdomain.basemaps.cartocdn.com/dark_all/$key.png")
-            .header("User-Agent", "FrMusic4all")
+            .url("https://tile.openstreetmap.org/$key.png")
+            .header("User-Agent", "FrMusic4all (Android radio map)")
             .build()
         try {
             client.newCall(request).execute().use { response ->
@@ -141,6 +142,18 @@ private object TileLoader {
         }
     }
 }
+
+/** Inverts OpenStreetMap tiles and rotates the hue back, giving a dark map with natural sea/land colours. */
+private val DarkMapFilter = ColorFilter.colorMatrix(
+    ColorMatrix(
+        floatArrayOf(
+            0.574f, -1.43f, -0.144f, 0f, 255f,
+            -0.426f, -0.43f, -0.144f, 0f, 255f,
+            -0.426f, -1.43f, 0.856f, 0f, 255f,
+            0f, 0f, 0f, 1f, 0f,
+        ),
+    ),
+)
 
 /** Full-screen world map where every pin is a radio station; tapping a pin offers to play it. */
 @Composable
@@ -192,6 +205,15 @@ fun RadioMapScreen(
         val result = ArrayList<Triple<Int, Int, Int>>()
         for (x in x0..x1) for (y in y0..y1) result.add(Triple(tz, x, y))
         return result
+    }
+
+    var fitted by remember { mutableStateOf(false) }
+    LaunchedEffect(size) {
+        if (!fitted && size.width > 0) {
+            fitted = true
+            zoom = (ln(size.width / (TILE_SIZE_DP * density)) / ln(2.0)).toFloat().coerceIn(MIN_ZOOM, MAX_ZOOM)
+            cy = 0.45
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -284,6 +306,7 @@ fun RadioMapScreen(
                     image = bitmap,
                     dstOffset = IntOffset(left.toInt(), top.toInt()),
                     dstSize = dstSize,
+                    colorFilter = DarkMapFilter,
                 )
             }
 
@@ -299,7 +322,7 @@ fun RadioMapScreen(
                     drawCircle(Color(0xFFE91E63), radius = r, center = center)
                     drawCircle(Color.White, radius = r, center = center, style = Stroke(width = 1.8f * density))
                 } else {
-                    val r = (14f + 4f * ln(c.count.toFloat())).coerceAtMost(30f) * density
+                    val r = (11f + 2.2f * ln(c.count.toFloat())).coerceAtMost(20f) * density
                     drawCircle(primary.copy(alpha = 0.9f), radius = r, center = center)
                     drawCircle(Color.White, radius = r, center = center, style = Stroke(width = 1.5f * density))
                     val label = textMeasurer.measure(
@@ -345,7 +368,7 @@ fun RadioMapScreen(
         }
 
         Text(
-            text = "© OpenStreetMap © CARTO",
+            text = "© OpenStreetMap contributors",
             fontSize = 10.sp,
             color = Color(0xAAFFFFFF),
             modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
