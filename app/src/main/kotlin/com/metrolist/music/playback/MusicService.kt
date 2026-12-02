@@ -4941,7 +4941,11 @@ class MusicService :
             // SpotifyYouTubeMapper for Spotify-sourced tracks — otherwise falls back
             // to DB title/artist/album for YT-native tracks. Silently falls through
             // to the YouTube path on any failure.
-            val qobuzEnabled = dataStore.get(EnableQobuzKey, false)
+            // Downloaded tracks (and any playback without a network) must never wait on Qobuz lookups.
+            val hasPlainDownload = !shouldBypassCache && downloadCache.getCachedSpans(mediaId).isNotEmpty()
+            val hasInternet = connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)
+                ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            val qobuzEnabled = dataStore.get(EnableQobuzKey, false) && !hasPlainDownload && hasInternet
             if (qobuzEnabled) {
                 val qobuzQualityEnum = dataStore.get(QobuzAudioQualityKey)
                     .toEnum(QobuzAudioQuality.CD_QUALITY)
