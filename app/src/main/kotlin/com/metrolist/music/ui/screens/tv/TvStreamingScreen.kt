@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.LocalIsWatch
 import com.metrolist.music.R
@@ -262,7 +263,7 @@ fun TvStreamingScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .then(if (isWatch) Modifier.background(Color.Black) else Modifier.statusBarsPadding())
+            .then(if (isWatch) Modifier.background(Color.Black) else Modifier.padding(top = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateTopPadding()))
             .padding(horizontal = if (isWatch) 8.dp else 16.dp),
     ) {
         if (isWatch) {

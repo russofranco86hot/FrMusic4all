@@ -203,10 +203,12 @@ fun RadioScreen(
         return
     }
 
+    val topInset = if (isWatch) 0.dp else LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateTopPadding()
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(backgroundColor)
+            .padding(top = topInset)
     ) {
         if (isWatch) {
             Row(
