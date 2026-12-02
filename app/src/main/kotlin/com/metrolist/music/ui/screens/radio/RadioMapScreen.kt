@@ -48,7 +48,7 @@ import com.metrolist.music.ui.utils.focusHighlight
 import androidx.compose.foundation.shape.CircleShape
 import org.json.JSONArray
 
-private const val MAP_BASE_URL = "https://frmusic4all.app/"
+private const val MAP_BASE_URL = "https://github.com/russofranco86hot/FrMusic4all"
 
 /** Full-screen world map where every pin is a radio station; tapping a pin offers to play it. */
 @SuppressLint("SetJavaScriptEnabled")
@@ -77,6 +77,13 @@ fun RadioMapScreen(
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
+            settings.userAgentString = settings.userAgentString + " FrMusic4all"
+            webChromeClient = object : android.webkit.WebChromeClient() {
+                override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                    timber.log.Timber.d("RadioMap: ${message.message()} (${message.sourceId()}:${message.lineNumber()})")
+                    return true
+                }
+            }
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     pageLoaded = true
@@ -98,7 +105,7 @@ fun RadioMapScreen(
     }
 
     DisposableEffect(webView) {
-        webView.loadDataWithBaseURL(MAP_BASE_URL, MAP_HTML, "text/html", "utf-8", null)
+        webView.loadDataWithBaseURL(MAP_BASE_URL, buildMapHtml(context), "text/html", "utf-8", null)
         onDispose {
             webView.removeJavascriptInterface("FrRadio")
             webView.destroy()
@@ -165,41 +172,10 @@ fun RadioMapScreen(
     }
 }
 
-private const val MAP_HTML = """<!DOCTYPE html>
-<html><head>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.min.css">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.min.css">
-<style>
-html,body,#map{height:100%;margin:0;background:#000}
-.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9)}
-.leaflet-popup-content{margin:10px 12px;font-family:sans-serif}
-.play{margin-top:8px;padding:8px 14px;border:0;border-radius:16px;background:#6750A4;color:#fff;font-size:14px}
-</style>
-</head><body><div id="map"></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
-<script>
-var map=L.map('map',{worldCopyJump:true,minZoom:2}).setView([20,0],2);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; OpenStreetMap'}).addTo(map);
-var cluster=L.markerClusterGroup({chunkedLoading:true,maxClusterRadius:50});
-map.addLayer(cluster);
-function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-function setStations(list,playLabel){
-  cluster.clearLayers();
-  var markers=[];
-  list.forEach(function(s){
-    var m=L.circleMarker([s[2],s[3]],{radius:7,color:'#fff',weight:1.5,fillColor:'#E91E63',fillOpacity:.9});
-    var node=document.createElement('div');
-    node.innerHTML='<b>'+esc(s[1])+'</b><br>'+esc(s[4])+'<br>';
-    var b=document.createElement('button');
-    b.className='play';b.textContent=playLabel;
-    b.onclick=function(){FrRadio.play(s[0]);map.closePopup();};
-    node.appendChild(b);
-    m.bindPopup(node);
-    markers.push(m);
-  });
-  cluster.addLayers(markers);
+/** Leaflet and its cluster plugin ship inside the APK (assets/radio_map) so the page never depends on a CDN. */
+private fun buildMapHtml(context: android.content.Context): String {
+    fun asset(name: String) = context.assets.open("radio_map/$name").bufferedReader().use { it.readText() }
+    val css = asset("leaflet.css") + asset("MarkerCluster.css") + asset("MarkerCluster.Default.css")
+    val js = asset("leaflet.js") + "\n" + asset("leaflet.markercluster.js")
+    return asset("map.html").replace("{{CSS}}") { css }.replace("{{JS}}") { js }
 }
-</script></body></html>"""

@@ -16,6 +16,10 @@ val buildCommit =
         ?.takeIf { it.matches(Regex("[0-9a-fA-F]{7,40}")) }
         ?.take(7)
         ?.lowercase()
+val buildNumber =
+    System.getenv("METROLIST_BUILD_NUMBER")
+        ?.trim()
+        ?.takeIf { it.matches(Regex("[0-9]{1,6}")) }
 val debugKeystorePathOverride = System.getenv("METROLIST_DEBUG_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
 val debugKeystorePassword = System.getenv("METROLIST_DEBUG_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() } ?: "android"
 val debugKeyAlias = System.getenv("METROLIST_DEBUG_KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "androiddebugkey"
@@ -45,6 +49,7 @@ android {
         val baseVersionName = requireNotNull(versionName)
         buildConfigField("String", "BASE_VERSION_NAME", "\"$baseVersionName\"")
         buildCommit?.let { versionName = "$baseVersionName+$it" }
+        buildNumber?.let { versionName = "$baseVersionName-b$it" }
         resValue("string", "app_name", appNameOverride ?: "FrMusic4all")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

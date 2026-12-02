@@ -62,8 +62,8 @@ jobs:
 
       - name: Build ${{ matrix.name }}
         env:
-          # versionName inside the APK becomes <base>+<short sha> (see app/build.gradle.kts)
-          METROLIST_BUILD_COMMIT: ${{ github.sha }}
+          # versionName inside the APK becomes <base>-b<run number> (see app/build.gradle.kts)
+          METROLIST_BUILD_NUMBER: ${{ github.run_number }}
         run: ./gradlew ${{ matrix.task }} --stacktrace
 
       - name: Upload APK
