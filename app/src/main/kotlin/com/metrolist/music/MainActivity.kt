@@ -1154,6 +1154,19 @@ class MainActivity : FragmentActivity() {
                                             )
                                         },
                                         actions = {
+                                            if (currentRoute == Screens.Radio.route) {
+                                                IconButton(
+                                                    onClick = { com.metrolist.music.ui.screens.radio.RadioMapRequest.show.value = true },
+                                                ) {
+                                                    Icon(
+                                                        painter = painterResource(R.drawable.language),
+                                                        contentDescription = stringResource(R.string.radio_map_open),
+                                                    )
+                                                }
+                                                com.metrolist.music.ui.component.CastButton(
+                                                    tintColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
                                             if (showHistoryButton) {
                                                 IconButton(onClick = { navController.navigate("history") }) {
                                                     Icon(

@@ -189,7 +189,9 @@ fun RadioScreen(
         }
     }
 
-    var showMap by remember { mutableStateOf(false) }
+    val topInset = if (isWatch) 0.dp else LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateTopPadding()
+    val showMap by RadioMapRequest.show.collectAsState()
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { RadioMapRequest.show.value = false } }
     if (showMap) {
         val geoStations by viewModel.geoStations.collectAsState()
         val isGeoLoading by viewModel.isGeoLoading.collectAsState()
@@ -198,12 +200,12 @@ fun RadioScreen(
             stations = geoStations,
             isLoading = isGeoLoading,
             onPlay = playStation,
-            onClose = { showMap = false },
+            onClose = { RadioMapRequest.show.value = false },
+            modifier = Modifier.padding(top = topInset),
         )
         return
     }
 
-    val topInset = if (isWatch) 0.dp else LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateTopPadding()
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -321,89 +323,13 @@ fun RadioScreen(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = stringResource(R.string.radio),
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                    )
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.language),
-                            contentDescription = stringResource(R.string.radio_map_open),
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier
-                                .focusHighlight(CircleShape)
-                                .clip(CircleShape)
-                                .clickable { showMap = true }
-                                .padding(8.dp),
-                        )
-
-                        com.metrolist.music.ui.component.CastButton(
-                            tintColor = MaterialTheme.colorScheme.onBackground,
-                        )
-
-                        // Sort Button on Phone
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.clickable {
-                                if (currentTab == RadioTab.COUNTRIES) {
-                                    viewModel.toggleCountriesSortOrder()
-                                    Toast.makeText(context, if (countriesSortOrder == RadioCountriesSortOrder.ALPHABETICAL) "Países: Más escuchadas" else "Países: Alfabético (A-Z)", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    viewModel.toggleSortOrder()
-                                    Toast.makeText(context, if (sortOrder == RadioSortOrder.NAME) "Radios: Más escuchadas" else "Radios: Alfabético (A-Z)", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    painter = painterResource(
-                                        if (currentTab == RadioTab.COUNTRIES) {
-                                            if (countriesSortOrder == RadioCountriesSortOrder.ALPHABETICAL) R.drawable.arrow_upward else R.drawable.trending_up
-                                        } else {
-                                            if (sortOrder == RadioSortOrder.NAME) R.drawable.arrow_upward else R.drawable.trending_up
-                                        }
-                                    ),
-                                    contentDescription = "Cambiar orden",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = if (currentTab == RadioTab.COUNTRIES) {
-                                        if (countriesSortOrder == RadioCountriesSortOrder.ALPHABETICAL) "A-Z" else "Populares"
-                                    } else {
-                                        if (sortOrder == RadioSortOrder.NAME) "A-Z" else "Populares"
-                                    },
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Compact Search Bar with Search Icon
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = if (pureBlack) Color(0xFF141414) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .weight(1f)
                         .height(36.dp)
                 ) {
                     Row(
@@ -456,6 +382,50 @@ fun RadioScreen(
                             )
                         }
                     }
+                }
+                        // Sort Button on Phone
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.clickable {
+                                if (currentTab == RadioTab.COUNTRIES) {
+                                    viewModel.toggleCountriesSortOrder()
+                                    Toast.makeText(context, if (countriesSortOrder == RadioCountriesSortOrder.ALPHABETICAL) "Países: Más escuchadas" else "Países: Alfabético (A-Z)", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    viewModel.toggleSortOrder()
+                                    Toast.makeText(context, if (sortOrder == RadioSortOrder.NAME) "Radios: Más escuchadas" else "Radios: Alfabético (A-Z)", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    painter = painterResource(
+                                        if (currentTab == RadioTab.COUNTRIES) {
+                                            if (countriesSortOrder == RadioCountriesSortOrder.ALPHABETICAL) R.drawable.arrow_upward else R.drawable.trending_up
+                                        } else {
+                                            if (sortOrder == RadioSortOrder.NAME) R.drawable.arrow_upward else R.drawable.trending_up
+                                        }
+                                    ),
+                                    contentDescription = "Cambiar orden",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = if (currentTab == RadioTab.COUNTRIES) {
+                                        if (countriesSortOrder == RadioCountriesSortOrder.ALPHABETICAL) "A-Z" else "Populares"
+                                    } else {
+                                        if (sortOrder == RadioSortOrder.NAME) "A-Z" else "Populares"
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                 }
             }
 
