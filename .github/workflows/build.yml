@@ -61,6 +61,9 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build ${{ matrix.name }}
+        env:
+          # versionName inside the APK becomes <base>+<short sha> (see app/build.gradle.kts)
+          METROLIST_BUILD_COMMIT: ${{ github.sha }}
         run: ./gradlew ${{ matrix.task }} --stacktrace
 
       - name: Upload APK
@@ -85,8 +88,9 @@ jobs:
         id: version
         run: |
           VERSION=$(grep -m1 'versionName = ' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "tag=v${VERSION}-build.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          LABEL="${VERSION}-b${{ github.run_number }}"
+          echo "version=$LABEL" >> "$GITHUB_OUTPUT"
+          echo "tag=v${LABEL}" >> "$GITHUB_OUTPUT"
 
       - name: Download phone APK
         uses: actions/download-artifact@v4
