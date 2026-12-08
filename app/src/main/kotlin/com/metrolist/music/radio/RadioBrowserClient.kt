@@ -99,13 +99,25 @@ object RadioBrowserClient {
         }
     }
 
-    /** Most voted stations that publish coordinates, for the world map. */
-    suspend fun getGeoStations(limit: Int = 2000): List<RadioStation> = withContext(Dispatchers.IO) {
+    private fun decodeGeoStations(body: String): List<RadioStation> =
+        json.decodeFromString<List<RadioStation>>(body).filter { it.geoLat != null && it.geoLong != null }
+
+    /** Stations saved by the last successful [getGeoStations] call, or empty if none. */
+    suspend fun readGeoCache(cacheFile: java.io.File): List<RadioStation> = withContext(Dispatchers.IO) {
+        try {
+            if (cacheFile.exists()) decodeGeoStations(cacheFile.readText()) else emptyList()
+        } catch (e: Exception) {
+            Timber.w(e, "Failed to read geo radio cache")
+            emptyList()
+        }
+    }
+
+    /** Most voted stations that publish coordinates, for the world map. Saved to [cacheFile] when given. */
+    suspend fun getGeoStations(limit: Int = 1500, cacheFile: java.io.File? = null): List<RadioStation> = withContext(Dispatchers.IO) {
         val path = "/json/stations/search?has_geo_info=true&order=votes&reverse=true&hidebroken=true&limit=$limit"
         val body = fetchString(path) ?: return@withContext emptyList()
         try {
-            json.decodeFromString<List<RadioStation>>(body)
-                .filter { it.geoLat != null && it.geoLong != null }
+            decodeGeoStations(body).also { cacheFile?.writeText(body) }
         } catch (e: Exception) {
             Timber.e(e, "Failed to decode geo radio stations")
             emptyList()

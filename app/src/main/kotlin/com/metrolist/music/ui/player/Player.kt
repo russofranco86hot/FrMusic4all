@@ -1198,7 +1198,7 @@ fun BottomSheetPlayer(
 
                     // Compact secondary action strip (small 26dp circles, 13dp icons)
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -1206,7 +1206,7 @@ fun BottomSheetPlayer(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(26.dp)
+                                .size(24.dp)
                                 .clip(CircleShape)
                                 .background(Color(0xFF1A1A1A))
                                 .clickable { playerConnection.toggleLike() },
@@ -1219,40 +1219,17 @@ fun BottomSheetPlayer(
                             )
                         }
 
-                        // Volume Down
+                        // Volume: opens the system volume panel (the crown also adjusts it)
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(26.dp)
+                                .size(24.dp)
                                 .clip(CircleShape)
                                 .background(Color(0xFF1A1A1A))
                                 .clickable {
                                     audioManager?.adjustStreamVolume(
                                         AudioManager.STREAM_MUSIC,
-                                        AudioManager.ADJUST_LOWER,
-                                        AudioManager.FLAG_SHOW_UI,
-                                    )
-                                },
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.volume_down),
-                                contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.size(13.dp),
-                            )
-                        }
-
-                        // Volume Up
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF1A1A1A))
-                                .clickable {
-                                    audioManager?.adjustStreamVolume(
-                                        AudioManager.STREAM_MUSIC,
-                                        AudioManager.ADJUST_RAISE,
+                                        AudioManager.ADJUST_SAME,
                                         AudioManager.FLAG_SHOW_UI,
                                     )
                                 },
@@ -1270,7 +1247,7 @@ fun BottomSheetPlayer(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(26.dp)
+                                    .size(24.dp)
                                     .clip(CircleShape)
                                     .background(if (isRecording) Color.Red else Color(0xFF1A1A1A))
                                     .clickable {
@@ -1296,7 +1273,7 @@ fun BottomSheetPlayer(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(26.dp)
+                                    .size(24.dp)
                                     .clip(CircleShape)
                                     .background(if (showInlineLyrics) MaterialTheme.colorScheme.primary else Color(0xFF1A1A1A))
                                     .clickable { showInlineLyrics = !showInlineLyrics },
@@ -1318,7 +1295,7 @@ fun BottomSheetPlayer(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(26.dp)
+                                    .size(24.dp)
                                     .clip(CircleShape)
                                     .background(if (isDownloaded) MaterialTheme.colorScheme.primaryContainer else Color(0xFF1A1A1A))
                                     .clickable {
@@ -1343,7 +1320,7 @@ fun BottomSheetPlayer(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(26.dp)
+                                .size(24.dp)
                                 .clip(CircleShape)
                                 .background(Color(0xFF1A1A1A))
                                 .clickable {
@@ -2631,7 +2608,7 @@ fun BottomSheetPlayer(
                         controlsContent(it)
                     }
 
-                    Spacer(Modifier.height(if (isWatch) 4.dp else 30.dp))
+                    Spacer(Modifier.height(if (isWatch) 16.dp else 30.dp))
                 }
             }
         }

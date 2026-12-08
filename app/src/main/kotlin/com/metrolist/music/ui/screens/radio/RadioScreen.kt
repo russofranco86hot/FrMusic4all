@@ -189,6 +189,7 @@ fun RadioScreen(
         }
     }
 
+    androidx.compose.runtime.LaunchedEffect(isWatch) { if (!isWatch) viewModel.loadGeoStations() }
     val topInset = if (isWatch) 0.dp else LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateTopPadding()
     val showMap by RadioMapRequest.show.collectAsState()
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { RadioMapRequest.show.value = false } }
@@ -216,7 +217,7 @@ fun RadioScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 18.dp, start = 8.dp, end = 8.dp, bottom = 2.dp),
+                    .padding(top = 40.dp, start = 18.dp, end = 18.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
@@ -648,7 +649,7 @@ fun RadioScreen(
             selectedTabIndex = selectedTabIndex,
             containerColor = backgroundColor,
             contentColor = MaterialTheme.colorScheme.primary,
-            edgePadding = if (isWatch) 4.dp else 16.dp,
+            edgePadding = if (isWatch) 22.dp else 16.dp,
             indicator = { tabPositions ->
                 if (selectedTabIndex < tabPositions.size) {
                     TabRowDefaults.SecondaryIndicator(
@@ -1005,7 +1006,7 @@ private fun StationsListContent(
                 )
             }
         }
-        item(key = "sort_chips") {
+        if (!isWatch) item(key = "sort_chips") {
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()

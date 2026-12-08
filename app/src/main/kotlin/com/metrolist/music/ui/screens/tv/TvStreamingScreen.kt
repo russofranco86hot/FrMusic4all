@@ -270,7 +270,7 @@ fun TvStreamingScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 20.dp, start = 6.dp, end = 6.dp, bottom = 2.dp),
+                    .padding(top = 40.dp, start = 18.dp, end = 18.dp, bottom = 2.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Surface(

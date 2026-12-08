@@ -117,15 +117,24 @@ private fun buildClusters(points: List<MapPoint>, cell: Double): List<MapCluster
 }
 
 private object TileLoader {
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .build()
+    @Volatile
+    private var httpClient: OkHttpClient? = null
+
+    /** Tiles are cached on disk (OSM sends cache headers), so revisiting the map is instant. */
+    private fun client(context: android.content.Context): OkHttpClient =
+        httpClient ?: synchronized(this) {
+            httpClient ?: OkHttpClient.Builder()
+                .cache(okhttp3.Cache(java.io.File(context.cacheDir, "radio_tiles"), 40L * 1024 * 1024))
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
+                .build()
+                .also { httpClient = it }
+        }
     private val memory = LruCache<String, ImageBitmap>(160)
 
     fun cached(key: String): ImageBitmap? = memory.get(key)
 
-    suspend fun load(z: Int, x: Int, y: Int): ImageBitmap? = withContext(Dispatchers.IO) {
+    suspend fun load(context: android.content.Context, z: Int, x: Int, y: Int): ImageBitmap? = withContext(Dispatchers.IO) {
         val key = "$z/$x/$y"
         memory.get(key)?.let { return@withContext it }
         val request = Request.Builder()
@@ -133,7 +142,7 @@ private object TileLoader {
             .header("User-Agent", "FrMusic4all (Android radio map)")
             .build()
         try {
-            client.newCall(request).execute().use { response ->
+            client(context).newCall(request).execute().use { response ->
                 val bytes = if (response.isSuccessful) response.body?.bytes() else null
                 bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
             }?.also { memory.put(key, it) }
@@ -167,6 +176,7 @@ fun RadioMapScreen(
     BackHandler(onBack = onClose)
 
     val density = LocalDensity.current.density
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val textMeasurer = rememberTextMeasurer()
     val primary = MaterialTheme.colorScheme.primary
@@ -227,7 +237,7 @@ fun RadioMapScreen(
                     inFlight.remove(key)
                 } else {
                     scope.launch {
-                        TileLoader.load(z, x, y)?.let { tiles[key] = it }
+                        TileLoader.load(appContext, z, x, y)?.let { tiles[key] = it }
                         inFlight.remove(key)
                     }
                 }

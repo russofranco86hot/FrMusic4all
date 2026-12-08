@@ -70,8 +70,19 @@ class RadioViewModel @Inject constructor(
         if (_isGeoLoading.value || _geoStations.value.isNotEmpty()) return
         _isGeoLoading.value = true
         viewModelScope.launch {
+            val cacheFile = java.io.File(context.cacheDir, "radio_geo_stations.json")
             try {
-                _geoStations.value = RadioBrowserClient.getGeoStations()
+                // Show the saved list immediately, then refresh it at most once a day.
+                val cached = RadioBrowserClient.readGeoCache(cacheFile)
+                if (cached.isNotEmpty()) {
+                    _geoStations.value = cached
+                    _isGeoLoading.value = false
+                }
+                val stale = System.currentTimeMillis() - cacheFile.lastModified() > GEO_CACHE_MAX_AGE_MS
+                if (cached.isEmpty() || stale) {
+                    val fresh = RadioBrowserClient.getGeoStations(cacheFile = cacheFile)
+                    if (fresh.isNotEmpty()) _geoStations.value = fresh
+                }
             } finally {
                 _isGeoLoading.value = false
             }
@@ -315,3 +326,5 @@ class RadioViewModel @Inject constructor(
         _exportImportMessage.value = null
     }
 }
+
+private const val GEO_CACHE_MAX_AGE_MS = 24L * 60 * 60 * 1000
