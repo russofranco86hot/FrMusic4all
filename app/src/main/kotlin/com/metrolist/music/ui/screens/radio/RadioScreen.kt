@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import com.metrolist.music.ui.utils.crownScroll
+import com.metrolist.music.ui.utils.collapsingHeader
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import com.metrolist.music.radio.RadioSortOrder
@@ -213,12 +215,20 @@ fun RadioScreen(
         return
     }
 
+    val collapsingHeader = remember { com.metrolist.music.ui.utils.CollapsingHeaderState() }
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.metrolist.music.ui.utils.LocalCollapsingHeader provides (if (isWatch) collapsingHeader else null)
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(backgroundColor)
             .padding(top = topInset)
+            .then(if (isWatch) Modifier.nestedScroll(collapsingHeader.connection) else Modifier)
     ) {
+      Column(
+        modifier = if (isWatch) Modifier.collapsingHeader(collapsingHeader) else Modifier
+      ) {
         if (isWatch) {
             Row(
                 modifier = Modifier
@@ -739,6 +749,7 @@ fun RadioScreen(
             }
         }
 
+      }
         // Tab Content
         Box(modifier = Modifier.fillMaxSize()) {
             when (currentTab) {
@@ -827,6 +838,7 @@ fun RadioScreen(
                 )
             }
         }
+    }
     }
 }
 
