@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import com.metrolist.music.ui.utils.crownScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -479,10 +480,12 @@ fun TvStreamingScreen(
         }
 
         // Channels List
+        val crownState = androidx.compose.foundation.lazy.rememberLazyListState()
         LazyColumn(
+            state = crownState,
             contentPadding = if (isWatch) PaddingValues(top = 26.dp, bottom = 48.dp, start = 4.dp, end = 4.dp) else PaddingValues(vertical = 8.dp, horizontal = 0.dp),
             verticalArrangement = Arrangement.spacedBy(if (isWatch) 6.dp else 10.dp),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).then(if (isWatch) Modifier.crownScroll(crownState) else Modifier),
         ) {
             if (liveSearchResults.isNotEmpty()) {
                 item(key = "header_live_search") {

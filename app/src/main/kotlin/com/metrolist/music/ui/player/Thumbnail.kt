@@ -552,7 +552,9 @@ private fun ThumbnailItem(
             item.mediaId.contains(".m3u8", ignoreCase = true) ||
             item.mediaId.startsWith("m3u_") ||
             (currentMediaMetadata?.artists?.any { it.name == "Streaming" || it.name == "Noticias & Aire" || it.name == "Música" || it.name.contains("IPTV", ignoreCase = true) } == true)
-    var isVideoMode by remember(item.mediaId) { mutableStateOf(isTvChannel) }
+    val isWatchUi = LocalIsWatch.current
+    // Video is off by default on watches (battery, tiny screen); the toggle turns it on.
+    var isVideoMode by remember(item.mediaId) { mutableStateOf(isTvChannel && !isWatchUi) }
 
     Box(
         modifier = modifier
@@ -565,7 +567,7 @@ private fun ThumbnailItem(
                         .fillMaxSize()
                 }
             )
-            .padding(horizontal = PlayerHorizontalPadding)
+            .padding(horizontal = if (isWatchUi && isVideoMode) 0.dp else PlayerHorizontalPadding)
             .graphicsLayer {
                 // When in video mode, avoid offscreen compositing to ensure smooth hardware decoding
                 compositingStrategy = if (isVideoMode) CompositingStrategy.Auto else CompositingStrategy.Offscreen
@@ -604,9 +606,15 @@ private fun ThumbnailItem(
         contentAlignment = Alignment.Center
     ) {
         Box(
-            modifier = Modifier
-                .size(dimensions.thumbnailSize)
-                .clip(RoundedCornerShape(dimensions.cornerRadius))
+            modifier = (
+                if (isWatchUi && isVideoMode) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier
+                        .size(dimensions.thumbnailSize)
+                        .clip(RoundedCornerShape(dimensions.cornerRadius))
+                }
+            )
         ) {
             val isCurrentPlaying = item.mediaId == currentMediaId
             val isHls = item.mediaId.contains(".m3u8", ignoreCase = true) ||
@@ -841,8 +849,8 @@ private fun ThumbnailItem(
                 }
             }
 
-            // Cast button at top-right corner of thumbnail
-            CastButton(
+            // Cast button at top-right corner of thumbnail (watches have it in the controls strip instead)
+            if (!isWatchUi) CastButton(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(8.dp),

@@ -6,6 +6,15 @@
 package com.metrolist.music.ui.utils
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import kotlinx.coroutines.launch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,4 +37,18 @@ fun Modifier.focusHighlight(shape: Shape): Modifier = composed {
     this
         .onFocusChanged { focused = it.isFocused }
         .then(if (focused) Modifier.border(3.dp, color, shape) else Modifier)
+}
+
+/** Scrolls a list with the watch rotary crown (no-op on devices without one). */
+fun Modifier.crownScroll(state: LazyListState): Modifier = composed {
+    val scope = rememberCoroutineScope()
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
+    this
+        .onRotaryScrollEvent {
+            scope.launch { state.scrollBy(it.verticalScrollPixels) }
+            true
+        }
+        .focusRequester(requester)
+        .focusable()
 }

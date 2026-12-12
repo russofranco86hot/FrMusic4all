@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import com.metrolist.music.ui.utils.crownScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import com.metrolist.music.radio.RadioSortOrder
@@ -169,15 +170,20 @@ fun RadioScreen(
         if (currentMetadata?.id == stationMediaId) {
             playerConnection?.togglePlayPause()
         } else {
-            val favIndex = displayFavorites.indexOfFirst {
+            fun List<RadioStation>.indexOfStation() = indexOfFirst {
                 it.stationuuid == station.stationuuid || it.streamUrl.equals(station.streamUrl, ignoreCase = true)
             }
-            val queueItems = if (favIndex != -1 && displayFavorites.size > 1) {
-                displayFavorites.map { it.toMediaItem() }
-            } else {
-                listOf(station.toMediaItem())
+            val favIndex = displayFavorites.indexOfStation()
+            val visible = if (currentTab == RadioTab.TOP) stations else displayFavorites
+            val visIndex = visible.indexOfStation()
+            // Watch: queue the list on screen so previous/next switch radios.
+            val queueList = when {
+                isWatch && visIndex != -1 && visible.size > 1 -> visible
+                favIndex != -1 && displayFavorites.size > 1 -> displayFavorites
+                else -> listOf(station)
             }
-            val startIdx = if (favIndex != -1 && displayFavorites.size > 1) favIndex else 0
+            val queueItems = queueList.map { it.toMediaItem() }
+            val startIdx = queueList.indexOfStation().coerceAtLeast(0)
             playerConnection?.playQueue(
                 ListQueue(
                     title = station.name,
@@ -837,8 +843,10 @@ private fun FavoritesTabContent(
     val insets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
     val isWatch = LocalIsWatch.current
 
+    val crownState = androidx.compose.foundation.lazy.rememberLazyListState()
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = crownState,
+        modifier = Modifier.fillMaxSize().then(if (LocalIsWatch.current) Modifier.crownScroll(crownState) else Modifier),
         contentPadding = if (isWatch) PaddingValues(top = 8.dp, bottom = 48.dp, start = 4.dp, end = 4.dp) else PaddingValues(
             top = 12.dp,
             bottom = insets.calculateBottomPadding() + 80.dp,
@@ -965,8 +973,10 @@ private fun StationsListContent(
 
     val isWatch = LocalIsWatch.current
 
+    val crownState = androidx.compose.foundation.lazy.rememberLazyListState()
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = crownState,
+        modifier = Modifier.fillMaxSize().then(if (LocalIsWatch.current) Modifier.crownScroll(crownState) else Modifier),
         contentPadding = if (isWatch) PaddingValues(top = 8.dp, bottom = 48.dp, start = 4.dp, end = 4.dp) else PaddingValues(
             top = 8.dp,
             bottom = insets.calculateBottomPadding() + 80.dp,
@@ -1228,8 +1238,10 @@ private fun CountriesTabContent(
     val isWatch = LocalIsWatch.current
     val insets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
 
+    val crownState = androidx.compose.foundation.lazy.rememberLazyListState()
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = crownState,
+        modifier = Modifier.fillMaxSize().then(if (LocalIsWatch.current) Modifier.crownScroll(crownState) else Modifier),
         contentPadding = PaddingValues(
             top = 4.dp,
             bottom = if (isWatch) 48.dp else (insets.calculateBottomPadding() + 80.dp),
@@ -1307,8 +1319,10 @@ private fun GenresTabContent(
 ) {
     val insets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
 
+    val crownState = androidx.compose.foundation.lazy.rememberLazyListState()
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = crownState,
+        modifier = Modifier.fillMaxSize().then(if (LocalIsWatch.current) Modifier.crownScroll(crownState) else Modifier),
         contentPadding = PaddingValues(
             top = 8.dp,
             bottom = insets.calculateBottomPadding() + 80.dp,
@@ -1379,8 +1393,10 @@ private fun RecordingsTabContent(
         return
     }
 
+    val crownState = androidx.compose.foundation.lazy.rememberLazyListState()
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = crownState,
+        modifier = Modifier.fillMaxSize().then(if (LocalIsWatch.current) Modifier.crownScroll(crownState) else Modifier),
         contentPadding = if (isWatch) PaddingValues(top = 8.dp, bottom = 48.dp, start = 4.dp, end = 4.dp) else PaddingValues(
             top = 8.dp,
             bottom = insets.calculateBottomPadding() + 80.dp,

@@ -16,7 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -24,6 +27,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +43,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.navigation.NavController
 import com.metrolist.music.BuildConfig
 import com.metrolist.music.R
@@ -47,6 +59,41 @@ fun AboutScreen(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
+    val context = LocalContext.current
+    var showDonate by remember { mutableStateOf(false) }
+
+    if (showDonate) {
+        AlertDialog(
+            onDismissRequest = { showDonate = false },
+            title = { Text(stringResource(R.string.donate_coffee_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.donate_coffee_message))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = DONATION_ALIAS,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("alias", DONATION_ALIAS))
+                        Toast.makeText(context, R.string.donate_coffee_copied, Toast.LENGTH_SHORT).show()
+                        showDonate = false
+                    },
+                ) { Text(stringResource(R.string.donate_coffee_copy)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDonate = false }) { Text(stringResource(android.R.string.cancel)) }
+            },
+        )
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -123,6 +170,12 @@ fun AboutScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    Button(onClick = { showDonate = true }) {
+                        Text(stringResource(R.string.donate_coffee_button))
+                    }
                 }
             }
 
@@ -146,3 +199,6 @@ fun AboutScreen(
         )
     }
 }
+
+/** Mercado Pago alias that receives voluntary donations. */
+private const val DONATION_ALIAS = "russofranco86.mp"

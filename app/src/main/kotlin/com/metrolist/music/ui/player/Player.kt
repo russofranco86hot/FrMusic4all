@@ -1242,6 +1242,38 @@ fun BottomSheetPlayer(
                             )
                         }
 
+                        // Output device: opens the system Bluetooth settings, falling back to the in-app picker
+                        var showDevicePicker by remember { mutableStateOf(false) }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1A1A1A))
+                                .clickable {
+                                    try {
+                                        context.startActivity(
+                                            Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                        )
+                                    } catch (_: Exception) {
+                                        showDevicePicker = true
+                                    }
+                                },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.bluetooth),
+                                contentDescription = stringResource(R.string.connect_to_device),
+                                tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
+                        if (showDevicePicker) {
+                            com.metrolist.music.ui.component.CastDevicePicker(
+                                onDismissRequest = { showDevicePicker = false },
+                            )
+                        }
+
                         // Lyrics (or Record for Radio)
                         if (isRadio) {
                             Box(
@@ -1282,35 +1314,6 @@ fun BottomSheetPlayer(
                                     painter = painterResource(R.drawable.lyrics),
                                     contentDescription = stringResource(R.string.lyrics),
                                     tint = if (showInlineLyrics) MaterialTheme.colorScheme.onPrimary else Color.White.copy(alpha = 0.85f),
-                                    modifier = Modifier.size(13.dp),
-                                )
-                            }
-                        }
-
-                        // Offline Download (for songs)
-                        if (!isLive) {
-                            val downloadUtil = LocalDownloadUtil.current
-                            val isDownloaded = download?.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED ||
-                                currentSongEntity?.song?.isDownloaded == true
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isDownloaded) MaterialTheme.colorScheme.primaryContainer else Color(0xFF1A1A1A))
-                                    .clickable {
-                                        if (isDownloaded) {
-                                            Toast.makeText(context, "Offline listo", Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            downloadUtil.download(mediaMetadata)
-                                            Toast.makeText(context, context.getString(R.string.downloading), Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                            ) {
-                                Icon(
-                                    painter = painterResource(if (isDownloaded) R.drawable.offline else R.drawable.download),
-                                    contentDescription = stringResource(R.string.action_download),
-                                    tint = if (isDownloaded) Color(0xFF4CAF50) else Color.White.copy(alpha = 0.85f),
                                     modifier = Modifier.size(13.dp),
                                 )
                             }

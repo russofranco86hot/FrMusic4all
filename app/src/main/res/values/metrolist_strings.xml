@@ -855,6 +855,11 @@
     <string name="credits_discord">Discord server</string>
     <string name="credits_telegram">Telegram channel</string>
     <string name="credits_view_repo">View repository</string>
+    <string name="donate_coffee_button">☕ Invitame un café</string>
+    <string name="donate_coffee_title">Invitame un café</string>
+    <string name="donate_coffee_message">Si te gusta la app podés ayudarme con una transferencia a este alias de Mercado Pago:</string>
+    <string name="donate_coffee_copy">Copiar alias</string>
+    <string name="donate_coffee_copied">Alias copiado</string>
     <string name="buy_mo_a_coffee">Buy me a coffee!</string>
     <string name="community_and_info">Community &amp; Info</string>
     <string name="metrolist">FRMUSIC4ALL</string>
