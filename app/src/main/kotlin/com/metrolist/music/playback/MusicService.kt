@@ -726,7 +726,7 @@ class MusicService :
                             val isStillPlaying = (::player.isInitialized && player.isPlaying) ||
                                 AlexaCastManager.isRemotePlaying.value ||
                                 SpotifyConnectManager.isRemotePlaying.value
-                            if (!isStillPlaying) {
+                            if (!isStillPlaying || isWatchDevice) {
                                 notification.notification.flags =
                                     notification.notification.flags and Notification.FLAG_ONGOING_EVENT.inv()
                             }
@@ -742,7 +742,7 @@ class MusicService :
                             trackingCallback,
                         )
 
-                    if (!isPlaying) {
+                    if (!isPlaying || isWatchDevice) {
                         mediaNotification.notification.flags =
                             mediaNotification.notification.flags and Notification.FLAG_ONGOING_EVENT.inv()
                     }
@@ -5633,8 +5633,16 @@ class MusicService :
             .setContentText("")
             .setSmallIcon(R.drawable.small_icon)
             .setContentIntent(pending)
-            .setOngoing(true)
-            .build()
+            .setOngoing(!isWatchDevice)
+            .setDeleteIntent(
+                PendingIntent.getService(
+                    this,
+                    1,
+                    Intent(this, MusicService::class.java)
+                        .putExtra(MediaNotification.NOTIFICATION_DISMISSED_EVENT_KEY, true),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            ).build()
     }
 
     private fun startForegroundSafely(
@@ -5738,6 +5746,11 @@ class MusicService :
         shutdownDeferred.complete(Unit)
     }
 
+    /** Watches show the media notification as the app's only entry, so it must be swipe-dismissible. */
+    private val isWatchDevice by lazy {
+        packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_WATCH)
+    }
+
     override fun onBind(intent: Intent?) = super.onBind(intent) ?: binder
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -5826,7 +5839,7 @@ class MusicService :
         if (isNotificationDismissal) {
             val isPlaying = (::player.isInitialized && player.isPlaying) ||
                     AlexaCastManager.isRemotePlaying.value || SpotifyConnectManager.isRemotePlaying.value
-            if (!isPlaying) {
+            if (!isPlaying || isWatchDevice) {
                 stopPlaybackAndDismissNotification()
                 return START_NOT_STICKY
             }
