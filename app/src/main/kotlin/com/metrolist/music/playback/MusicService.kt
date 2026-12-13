@@ -786,6 +786,12 @@ class MusicService :
         playerInitialized.value = true
         Timber.tag(TAG).d("Player successfully initialized")
 
+        // The placeholder foreground notification can't be swiped away. On watches nothing is
+        // playing yet at this point, so drop it; Media3 posts its own when playback starts.
+        if (isWatchDevice && !player.isPlaying) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        }
+
         scope.launch(Dispatchers.IO) {
             runCatching {
                 playerCache.keys.filter { key ->
