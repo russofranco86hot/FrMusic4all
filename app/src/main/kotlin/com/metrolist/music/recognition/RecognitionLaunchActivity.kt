@@ -23,10 +23,30 @@ class RecognitionLaunchActivity : Activity() {
     private fun handleRecognitionLaunch() {
         if (hasRecordPermission()) {
             startRecognitionService()
+            finish()
         } else {
-            openRecognitionPermissionFlow()
+            // Ask from this transparent activity so the app itself never opens.
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_RECORD_AUDIO)
         }
-        finish()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_RECORD_AUDIO) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                startRecognitionService()
+            } else {
+                // Denied for good ("don't ask again"): only then fall back to the app's permission flow.
+                if (!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
+                    openRecognitionPermissionFlow()
+                }
+            }
+            finish()
+        }
     }
 
     private fun hasRecordPermission(): Boolean {
@@ -54,5 +74,9 @@ class RecognitionLaunchActivity : Activity() {
         } else {
             startService(serviceIntent)
         }
+    }
+
+    private companion object {
+        const val REQUEST_RECORD_AUDIO = 4101
     }
 }
