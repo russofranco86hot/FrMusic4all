@@ -7,6 +7,7 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.metrolist.music.R
+import com.metrolist.music.recognition.RecognitionForegroundService
 import com.metrolist.music.recognition.RecognitionLaunchActivity
 
 class MusicRecognizerTileService : TileService() {
@@ -14,13 +15,24 @@ class MusicRecognizerTileService : TileService() {
         super.onStartListening()
         qsTile?.apply {
             icon = Icon.createWithResource(this@MusicRecognizerTileService, R.drawable.mic)
-            state = Tile.STATE_INACTIVE
+            state = if (RecognitionForegroundService.isRunning) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             updateTile()
         }
     }
 
     override fun onClick() {
         super.onClick()
+        if (RecognitionForegroundService.isRunning) {
+            startService(
+                Intent(this, RecognitionForegroundService::class.java)
+                    .setAction(RecognitionForegroundService.ACTION_CANCEL_RECOGNITION),
+            )
+            qsTile?.apply {
+                state = Tile.STATE_INACTIVE
+                updateTile()
+            }
+            return
+        }
         val launchIntent =
             Intent(this, RecognitionLaunchActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION

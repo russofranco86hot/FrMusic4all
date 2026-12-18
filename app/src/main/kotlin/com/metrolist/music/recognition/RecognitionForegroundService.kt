@@ -69,6 +69,8 @@ class RecognitionForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
+        refreshTiles()
         createNotificationChannel()
     }
 
@@ -81,6 +83,13 @@ class RecognitionForegroundService : Service() {
         when (intent?.action) {
             ACTION_STOP_WIDGET_RECOGNITION -> {
                 stopWidgetRecognition()
+            }
+
+            ACTION_CANCEL_RECOGNITION -> {
+                recognitionJob?.cancel()
+                MusicRecognitionService.reset()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
             }
 
             ACTION_START_WIDGET_RECOGNITION -> {
@@ -110,6 +119,8 @@ class RecognitionForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        isRunning = false
+        refreshTiles()
         recognitionJob?.cancel()
         statusJob?.cancel()
         pulseJob?.cancel()
@@ -413,6 +424,17 @@ class RecognitionForegroundService : Service() {
             .apply()
     }
 
+    private fun refreshTiles() {
+        listOf(
+            com.metrolist.music.quicksettings.MusicRecognizerTileService::class.java,
+            com.metrolist.music.quicksettings.InternalAudioRecognizerTileService::class.java,
+        ).forEach {
+            runCatching {
+                android.service.quicksettings.TileService.requestListeningState(this, android.content.ComponentName(this, it))
+            }
+        }
+    }
+
     private fun stopWidgetRecognition() {
         recognitionJob?.cancel()
         pulseJob?.cancel()
@@ -565,6 +587,12 @@ class RecognitionForegroundService : Service() {
     }
 
     companion object {
+        /** True while the recognizer service is alive; the quick settings tiles mirror it. */
+        @Volatile
+        var isRunning = false
+            private set
+
+        const val ACTION_CANCEL_RECOGNITION = "com.metrolist.music.recognition.CANCEL"
         const val EXTRA_PROJECTION_RESULT_CODE = "projection_result_code"
         const val EXTRA_PROJECTION_DATA = "projection_data"
         const val EXTRA_RECOGNITION_TRACK_ID = "recognition_track_id"
