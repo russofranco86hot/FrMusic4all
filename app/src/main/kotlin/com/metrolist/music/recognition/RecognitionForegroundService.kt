@@ -90,8 +90,19 @@ class RecognitionForegroundService : Service() {
             }
 
             else -> {
-                if (recognitionJob?.isActive != true && startInForeground(widgetMode = false)) {
-                    startRecognition()
+                val projectionData = intent?.let {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        it.getParcelableExtra(EXTRA_PROJECTION_DATA, Intent::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        it.getParcelableExtra(EXTRA_PROJECTION_DATA)
+                    }
+                }
+                val projectionCode = intent?.getIntExtra(EXTRA_PROJECTION_RESULT_CODE, 0) ?: 0
+                if (recognitionJob?.isActive != true &&
+                    startInForeground(widgetMode = false, withProjection = projectionData != null)
+                ) {
+                    startRecognition(projectionCode, projectionData)
                 }
             }
         }
@@ -107,7 +118,7 @@ class RecognitionForegroundService : Service() {
         super.onDestroy()
     }
 
-    private fun startInForeground(widgetMode: Boolean): Boolean {
+    private fun startInForeground(widgetMode: Boolean, withProjection: Boolean = false): Boolean {
         val stopIntent =
             if (widgetMode) {
                 PendingIntent.getService(
@@ -155,7 +166,12 @@ class RecognitionForegroundService : Service() {
                 startForeground(
                     NOTIFICATION_ID,
                     notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+                    if (withProjection) {
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                    } else {
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                    },
                 )
             } else {
                 startForeground(NOTIFICATION_ID, notification)
@@ -176,7 +192,7 @@ class RecognitionForegroundService : Service() {
         return false
     }
 
-    private fun startRecognition() {
+    private fun startRecognition(projectionCode: Int = 0, projectionData: Intent? = null) {
         if (recognitionJob?.isActive == true) return
         keepNotificationOnStop = false
         terminalStateHandled = false
@@ -191,7 +207,21 @@ class RecognitionForegroundService : Service() {
             }
         recognitionJob =
             serviceScope.launch {
-                val result = MusicRecognitionService.recognize(this@RecognitionForegroundService)
+                val projection = projectionData?.let {
+                    runCatching {
+                        getSystemService(android.media.projection.MediaProjectionManager::class.java)
+                            .getMediaProjection(projectionCode, it)
+                            ?.also { p ->
+                                // Mandatory on Android 14+ before capturing.
+                                p.registerCallback(object : android.media.projection.MediaProjection.Callback() {}, null)
+                            }
+                    }.getOrNull()
+                }
+                val result = try {
+                    MusicRecognitionService.recognize(this@RecognitionForegroundService, projection)
+                } finally {
+                    projection?.stop()
+                }
                 if (
                     result is RecognitionStatus.Error &&
                     MusicRecognitionService.recognitionStatus.value !is RecognitionStatus.Error
@@ -535,6 +565,8 @@ class RecognitionForegroundService : Service() {
     }
 
     companion object {
+        const val EXTRA_PROJECTION_RESULT_CODE = "projection_result_code"
+        const val EXTRA_PROJECTION_DATA = "projection_data"
         const val EXTRA_RECOGNITION_TRACK_ID = "recognition_track_id"
         const val EXTRA_RECOGNITION_TITLE = "recognition_title"
         const val EXTRA_RECOGNITION_ARTIST = "recognition_artist"

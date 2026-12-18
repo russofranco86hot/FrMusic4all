@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import androidx.core.content.ContextCompat
@@ -22,8 +23,12 @@ class RecognitionLaunchActivity : Activity() {
 
     private fun handleRecognitionLaunch() {
         if (hasRecordPermission()) {
-            startRecognitionService()
-            finish()
+            if (wantsInternalAudio() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                requestProjection()
+            } else {
+                startRecognitionService()
+                finish()
+            }
         } else {
             // Ask from this transparent activity so the app itself never opens.
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_RECORD_AUDIO)
@@ -38,6 +43,10 @@ class RecognitionLaunchActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_RECORD_AUDIO) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                if (wantsInternalAudio() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    requestProjection()
+                    return
+                }
                 startRecognitionService()
             } else {
                 // Denied for good ("don't ask again"): only then fall back to the app's permission flow.
@@ -47,6 +56,27 @@ class RecognitionLaunchActivity : Activity() {
             }
             finish()
         }
+    }
+
+    private fun wantsInternalAudio() = intent?.getBooleanExtra(EXTRA_INTERNAL_AUDIO, false) == true
+
+    // Android asks for screen-capture consent every time; the audio is the only thing we use.
+    private fun requestProjection() {
+        val manager = getSystemService(MediaProjectionManager::class.java)
+        @Suppress("DEPRECATION")
+        startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_PROJECTION)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PROJECTION && resultCode == RESULT_OK && data != null) {
+            val serviceIntent = Intent(this, RecognitionForegroundService::class.java)
+                .putExtra(RecognitionForegroundService.EXTRA_PROJECTION_RESULT_CODE, resultCode)
+                .putExtra(RecognitionForegroundService.EXTRA_PROJECTION_DATA, data)
+            startForegroundService(serviceIntent)
+        }
+        finish()
     }
 
     private fun hasRecordPermission(): Boolean {
@@ -76,7 +106,9 @@ class RecognitionLaunchActivity : Activity() {
         }
     }
 
-    private companion object {
-        const val REQUEST_RECORD_AUDIO = 4101
+    companion object {
+        const val EXTRA_INTERNAL_AUDIO = "recognition_internal_audio"
+        private const val REQUEST_RECORD_AUDIO = 4101
+        private const val REQUEST_PROJECTION = 4102
     }
 }

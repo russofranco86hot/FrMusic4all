@@ -765,6 +765,7 @@
     <string name="re_listen">Re-listen</string>
     <string name="play_on_app">Play on FrMusic4all</string>
     <string name="qs_tile_music_recognizer">Recognize music</string>
+    <string name="qs_tile_internal_audio_recognizer">Recognize phone audio</string>
     <string name="recognition_notification_channel_name">Music recognition</string>
     <string name="recognition_notification_channel_desc">Shows a notification while identifying a song from quick settings</string>
     <string name="recognition_notification_listening">Listening for music…</string>

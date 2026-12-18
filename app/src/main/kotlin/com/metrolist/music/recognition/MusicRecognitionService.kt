@@ -69,7 +69,10 @@ object MusicRecognitionService {
      * Records audio, generates fingerprint, and queries Shazam API.
      */
     @SuppressLint("MissingPermission")
-    suspend fun recognize(context: Context): RecognitionStatus = withContext(Dispatchers.IO) {
+    suspend fun recognize(
+        context: Context,
+        projection: android.media.projection.MediaProjection? = null,
+    ): RecognitionStatus = withContext(Dispatchers.IO) {
         if (!hasRecordPermission(context)) {
             Timber.tag(TAG).w("Microphone permission not granted, aborting recognition")
             return@withContext RecognitionStatus.Error("Microphone permission not granted")
@@ -80,7 +83,7 @@ object MusicRecognitionService {
         
         try {
             // Step 1: Record audio
-            val audioData = recordAudio()
+            val audioData = recordAudio(projection)
             Timber.tag(TAG).d("Audio recorded: %d bytes", audioData.size)
             processAndRecognizeAudio(audioData, RECORDING_SAMPLE_RATE)
         } catch (cancelled: CancellationException) {
@@ -172,7 +175,7 @@ object MusicRecognitionService {
     }
     
     @SuppressLint("MissingPermission")
-    private suspend fun recordAudio(): ByteArray = withContext(Dispatchers.IO) {
+    private suspend fun recordAudio(projection: android.media.projection.MediaProjection?): ByteArray = withContext(Dispatchers.IO) {
         val bufferSize = AudioRecord.getMinBufferSize(
             RECORDING_SAMPLE_RATE,
             CHANNEL_CONFIG,
@@ -180,14 +183,8 @@ object MusicRecognitionService {
         )
         Timber.tag(TAG).d("Recording audio: sampleRate=%d, bufferSize=%d, durationMs=%d", RECORDING_SAMPLE_RATE, bufferSize, RECORDING_DURATION_MS)
 
-        val audioRecord = AudioRecord(
-            MediaRecorder.AudioSource.MIC,
-            RECORDING_SAMPLE_RATE,
-            CHANNEL_CONFIG,
-            AUDIO_FORMAT,
-            bufferSize
-        )
-        
+        val audioRecord = buildRecorder(projection, bufferSize)
+
         val outputStream = ByteArrayOutputStream()
         val buffer = ByteArray(bufferSize)
         val startTime = System.currentTimeMillis()
@@ -212,6 +209,34 @@ object MusicRecognitionService {
         outputStream.toByteArray()
     }
     
+    /**
+     * With a [projection] this records what other apps are playing (AudioPlaybackCapture, API 29+),
+     * otherwise the microphone. Apps can opt out of being captured; that yields silence.
+     */
+    @SuppressLint("MissingPermission")
+    private fun buildRecorder(
+        projection: android.media.projection.MediaProjection?,
+        bufferSize: Int,
+    ): AudioRecord {
+        val format = AudioFormat.Builder()
+            .setEncoding(AUDIO_FORMAT)
+            .setSampleRate(RECORDING_SAMPLE_RATE)
+            .setChannelMask(CHANNEL_CONFIG)
+            .build()
+        val builder = AudioRecord.Builder().setAudioFormat(format).setBufferSizeInBytes(bufferSize * 2)
+        if (projection != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            val capture = android.media.AudioPlaybackCaptureConfiguration.Builder(projection)
+                .addMatchingUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                .addMatchingUsage(android.media.AudioAttributes.USAGE_GAME)
+                .addMatchingUsage(android.media.AudioAttributes.USAGE_UNKNOWN)
+                .build()
+            builder.setAudioPlaybackCaptureConfig(capture)
+        } else {
+            builder.setAudioSource(MediaRecorder.AudioSource.MIC)
+        }
+        return builder.build()
+    }
+
     fun reset() {
         Timber.tag(TAG).d("Recognition state reset")
         _recognitionStatus.value = RecognitionStatus.Ready
