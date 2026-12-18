@@ -322,6 +322,10 @@ dependencies {
     "gmsImplementation"(libs.mediarouter)
     "gmsImplementation"(libs.cast.framework)
 
+    // Phone <-> watch sync (Wearable Data Layer)
+    "gmsImplementation"(libs.play.services.wearable)
+    "wearImplementation"(libs.play.services.wearable)
+
     implementation(libs.room.runtime)
     implementation(libs.kuromoji.ipadic)
     implementation(libs.tinypinyin)

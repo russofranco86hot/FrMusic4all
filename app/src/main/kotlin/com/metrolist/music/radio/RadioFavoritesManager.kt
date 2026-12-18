@@ -12,6 +12,7 @@ import com.metrolist.music.constants.AccountChannelHandleKey
 import com.metrolist.music.constants.AccountEmailKey
 import com.metrolist.music.utils.dataStore
 import com.metrolist.music.utils.get
+import com.metrolist.music.wear.WearSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,6 +91,8 @@ class RadioFavoritesManager(private val context: Context) {
             ),
         )
 
+        private val pulledFromPairedDevice = java.util.concurrent.atomic.AtomicBoolean(false)
+
         private val _sharedFavorites = MutableStateFlow<List<RadioStation>>(DEFAULT_STATIONS)
         val sharedFavorites: StateFlow<List<RadioStation>> = _sharedFavorites.asStateFlow()
     }
@@ -129,7 +132,7 @@ class RadioFavoritesManager(private val context: Context) {
                 Timber.e(e, "Failed to load radio favorites")
             }
         }
-        saveFavoritesInternal(DEFAULT_STATIONS)
+        seedDefaults()
         DEFAULT_STATIONS
     }
 
@@ -147,7 +150,42 @@ class RadioFavoritesManager(private val context: Context) {
                         _sharedFavorites.value = DEFAULT_STATIONS
                     }
                 } else {
-                    saveFavoritesInternal(DEFAULT_STATIONS)
+                    seedDefaults()
+                }
+            }
+            if (pulledFromPairedDevice.compareAndSet(false, true)) WearSync.pull(context)
+        }
+    }
+
+    /**
+     * Seeds the defaults with the oldest possible timestamp so a fresh install never wins a
+     * phone/watch sync over favorites the user really saved.
+     */
+    private fun seedDefaults() {
+        try {
+            val file = getFavoritesFile()
+            file.writeText(json.encodeToString(DEFAULT_STATIONS))
+            file.setLastModified(1L)
+            _sharedFavorites.value = DEFAULT_STATIONS
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to seed radio favorites")
+        }
+    }
+
+    /** Applies favorites received from the paired device if they are newer than the local ones. */
+    fun applyRemote(favoritesJson: String, updatedAt: Long) {
+        scope.launch {
+            mutex.withLock {
+                try {
+                    val file = getFavoritesFile()
+                    val localStamp = if (file.exists()) file.lastModified() else 0L
+                    if (updatedAt <= localStamp) return@withLock
+                    val list = json.decodeFromString<List<RadioStation>>(favoritesJson)
+                    file.writeText(favoritesJson)
+                    file.setLastModified(updatedAt)
+                    _sharedFavorites.value = list
+                } catch (e: Exception) {
+                    Timber.e(e, "Failed to apply remote radio favorites")
                 }
             }
         }
@@ -156,8 +194,10 @@ class RadioFavoritesManager(private val context: Context) {
     private suspend fun saveFavoritesInternal(list: List<RadioStation>) {
         try {
             val text = json.encodeToString(list)
-            getFavoritesFile().writeText(text)
+            val file = getFavoritesFile()
+            file.writeText(text)
             _sharedFavorites.value = list
+            WearSync.push(context, text, file.lastModified())
         } catch (e: Exception) {
             Timber.e(e, "Failed to save radio favorites")
         }
