@@ -167,7 +167,7 @@
     <string name="scrobble_delay_minutes">Zpoždění scrobblování (minuty)</string>
     <string name="swipe_song_to_remove">Posuňte pro odstranění skladby z playlistu</string>
     <string name="last_fm_send_likes">Synchronizovat oblíbené</string>
-    <string name="last_fm_send_likes_description">Přidat/odebrat srdíčko u skladby v Last.fm, když ji přidáte/odeberete z oblíbených v Meldu</string>
+    <string name="last_fm_send_likes_description">Přidat/odebrat srdíčko u skladby v Last.fm, když ji přidáte/odeberete z oblíbených v FrMusic4all</string>
     <string name="google_cast">Google Cast</string>
     <string name="google_cast_description">Streamovat zvuk do Chromecastu a dalších zařízení kompatibilních s protokolem Cast</string>
     <string name="hide_video_songs">Skrýt videoklipy</string>
@@ -231,10 +231,10 @@
     <string name="wrapped_total_artists_subtitle">různých umělců!</string>
     <string name="wrapped_total_songs_title">Poslouchali jste</string>
     <string name="wrapped_total_songs_subtitle">různých skladeb!</string>
-    <string name="wrapped_intro_title">MELD</string>
+    <string name="wrapped_intro_title">FRMUSIC4ALL</string>
     <string name="wrapped_intro_subtitle">je čas podívat se, co jsi tento rok poslouchal/a…</string>
     <string name="wrapped_intro_button">jdeme na to!</string>
-    <string name="wrapped_logo_content_description">Logo Meld</string>
+    <string name="wrapped_logo_content_description">Logo FrMusic4all</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">TVŮJ WRAPPED JE READY!</string>
     <string name="wrapped_ready_subtitle">Je čas podívat se, co se ti tento rok líbilo…</string>
@@ -272,7 +272,7 @@
     <string name="system_equalizer">Systémový ekvalizér</string>
     <string name="album_art">Obal alba</string>
     <string name="no_song_playing">Nehraje žádná skladba</string>
-    <string name="tap_to_open">Klepnutím otevřete Meld</string>
+    <string name="tap_to_open">Klepnutím otevřete FrMusic4all</string>
     <string name="previous">Předchozí</string>
     <string name="play_pause">Přehrát/pozastavit</string>
     <string name="next">Další</string>
@@ -367,7 +367,7 @@
     <string name="crash_description">Došlo k neočekávané chybě. Pošlete nám hlášení o chybě, abyste nám pomohli problém opravit</string>
     <string name="crash_share_logs">Sdílet protokoly</string>
     <string name="crash_share_title">Sdílet hlášení o chybě</string>
-    <string name="crash_report_subject">Hlášení o chybě Meld</string>
+    <string name="crash_report_subject">Hlášení o chybě FrMusic4all</string>
     <string name="crash_close">Zavřít</string>
     <string name="crash_no_log">Není k dispozici žádný záznam o chybě</string>
     <string name="palette_dynamic">Dynamická</string>
@@ -416,7 +416,7 @@
     <string name="unblock">Odblokovat</string>
     <string name="user_blocked_by_host">Zablokován hostitelem</string>
     <string name="not_playing">Nehraje žádná skladba</string>
-    <string name="tap_to_play">Klepněte pro otevření Meldu</string>
+    <string name="tap_to_play">Klepněte pro otevření FrMusic4all</string>
     <string name="widget_music_player">Hudební přehrávač</string>
     <string name="widget_turntable">Gramofon</string>
     <string name="enter_room_code">Zadejte kód místnosti</string>
@@ -460,7 +460,7 @@
     <string name="song_title_column">Sloupec názvu skladby</string>
     <string name="recently_converted">Nedávno převedeno</string>
     <string name="importing_csv">Importuji CSV…</string>
-    <string name="play_on_app">Přehrát v Meldu</string>
+    <string name="play_on_app">Přehrát v FrMusic4all</string>
     <string name="listening">Poslouchám…</string>
     <string name="ai_api_key_required">Vyžadován klíč API</string>
     <string name="continue_action">Pokračovat</string>
@@ -566,7 +566,7 @@
     <string name="credits_view_repo">Zobrazit repozitář</string>
     <string name="buy_mo_a_coffee">Kupte mi kávu!</string>
     <string name="community_and_info">Komunita a informace</string>
-    <string name="metrolist">MELD</string>
+    <string name="metrolist">FRMUSIC4ALL</string>
     <string name="wanna_play_favorite_song">Chcete přehrát autorovu oblíbenou skladbu?</string>
     <string name="yeah">Jasně!</string>
     <string name="stands_with_palestine">Tento projekt podporuje Palestinu 🇵🇸</string>
@@ -737,7 +737,7 @@
     <string name="recognition_notification_processing">Identifikuji…</string>
     <string name="recognition_notification_no_match">Nenalezena žádná shoda</string>
     <string name="recognition_notification_failed">Rozpoznávání selhalo</string>
-    <string name="listen_on_metrolist">Přehrát v Meldu</string>
+    <string name="listen_on_metrolist">Přehrát v FrMusic4all</string>
     <string name="android_auto">Android Auto</string>
     <string name="android_auto_visible_sections">Viditelné sekce</string>
     <string name="android_auto_reorder_hint">Klepněte na sekci pro její povolení nebo zakázání.\nPodržte posuvník pro změnu pořadí. První sekce bude ve výchozím nastavení zobrazena</string>
@@ -877,7 +877,7 @@
     <string name="enable_zemer">Povolit Zemer</string>
     <string name="enable_zemer_desc">Texty pro židovskou hudbu</string>
     <string name="playlist_created_locally">Synchronizace s YouTube selhala. Playlist byl vytvořen lokálně.</string>
-    <string name="update_available_message">Meld %s je připraven ke stažení.</string>
+    <string name="update_available_message">FrMusic4all %s je připraven ke stažení.</string>
     <string name="update_action">Aktualizovat</string>
     <string name="lyrics_romanize_japanese">Přepsat japonské texty do latinky</string>
     <string name="lyrics_romanize_korean">Přepsat korejské texty do latinky</string>
@@ -901,7 +901,7 @@
     <string name="slide">Přesun</string>
     <string name="karaoke">Karaoke</string>
     <string name="apple_music_style">Apple Music</string>
-    <string name="listening_to_metrolist">Poslouchá Meld</string>
+    <string name="listening_to_metrolist">Poslouchá FrMusic4all</string>
     <plurals name="profiles_count">
         <item quantity="one">%d profil</item>
         <item quantity="few">%d profily</item>
@@ -915,9 +915,9 @@
     <string name="lyrics_romanize_punjabi">Přepsat pandžábské texty do latinky</string>
     <string name="login_successful">Přihlášení bylo úspěšné!</string>
     <string name="discord_button_text_variables">Proměnné: {song_name}, {artist_name}, {album_name}</string>
-    <string name="discord_playing_metrolist">Hraje Meld</string>
-    <string name="discord_watching_metrolist">Sleduje Meld</string>
-    <string name="discord_competing_metrolist">Soupeří v Meld</string>
+    <string name="discord_playing_metrolist">Hraje FrMusic4all</string>
+    <string name="discord_watching_metrolist">Sleduje FrMusic4all</string>
+    <string name="discord_competing_metrolist">Soupeří v FrMusic4all</string>
     <string name="discord_activity_name_description">Vlastní název aktivity (ponechte prázdné pro výchozí)</string>
     <string name="credits_website">Web</string>
     <string name="credits_instagram">Instagram</string>

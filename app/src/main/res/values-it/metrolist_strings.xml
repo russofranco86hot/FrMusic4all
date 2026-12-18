@@ -165,7 +165,7 @@
     <string name="lastfm_integration">Integrazione con Last.fm</string>
     <string name="swipe_song_to_remove">Scorri per rimuovere il brano dalla playlist</string>
     <string name="last_fm_send_likes">Sincronizza Mi piace e Non mi piace</string>
-    <string name="last_fm_send_likes_description">Mi piace o non mi piace di brani Last.fm quando ti piacciono o non ti piacciono in Meld</string>
+    <string name="last_fm_send_likes_description">Mi piace o non mi piace di brani Last.fm quando ti piacciono o non ti piacciono in FrMusic4all</string>
     <string name="google_cast">Google Cast</string>
     <string name="google_cast_description">Trasmetti audio a Chromecast e ad altri dispositivi abilitati per il Cast</string>
     <string name="hide_video_songs">Nascondi brani video</string>
@@ -227,10 +227,10 @@
     <string name="wrapped_total_artists_subtitle">artisti unici!</string>
     <string name="wrapped_total_songs_title">Hai ascoltato</string>
     <string name="wrapped_total_songs_subtitle">Brani unici!</string>
-    <string name="wrapped_intro_title">MELD</string>
+    <string name="wrapped_intro_title">FRMUSIC4ALL</string>
     <string name="wrapped_intro_subtitle">è ora di vedere cosa hai ascoltato per quest\'anno…</string>
     <string name="wrapped_intro_button">cominciamo!</string>
-    <string name="wrapped_logo_content_description">Logo di Meld</string>
+    <string name="wrapped_logo_content_description">Logo di FrMusic4all</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">IL TUO WRAPPED È PRONTO!</string>
     <string name="wrapped_ready_subtitle">È ora di vedere cosa hai amato quest\'anno…</string>
@@ -269,7 +269,7 @@
     <string name="system_equalizer">Equalizzatore di sistema</string>
     <string name="album_art">Copertina</string>
     <string name="no_song_playing">Nessun brano in riproduzione</string>
-    <string name="tap_to_open">Premi per aprire Meld</string>
+    <string name="tap_to_open">Premi per aprire FrMusic4all</string>
     <string name="previous">Precedente</string>
     <string name="play_pause">Play/Pausa</string>
     <string name="next">Prossimo</string>
@@ -364,7 +364,7 @@
     <string name="crash_description">Si è verificato un errore inaspettato. Condividi il rapporto sugli arresti anomali per aiutarci a risolvere il problema</string>
     <string name="crash_share_logs">Condividi i registri</string>
     <string name="crash_share_title">Condividi rapporto di errore</string>
-    <string name="crash_report_subject">Rapporto di errore Meld</string>
+    <string name="crash_report_subject">Rapporto di errore FrMusic4all</string>
     <string name="crash_close">Chiudi</string>
     <string name="crash_no_log">Nessun log di errore disponibile</string>
     <string name="palette_dynamic">Dinamico</string>
@@ -413,7 +413,7 @@
     <string name="user_blocked_by_host">Bloccato dall\'host</string>
     <string name="cd_system_mode">Modalità di sistema</string>
     <string name="not_playing">Nessun brano in riproduzione</string>
-    <string name="tap_to_play">Premi per aprire Meld</string>
+    <string name="tap_to_play">Premi per aprire FrMusic4all</string>
     <string name="widget_music_player">Riproduttore Musicale</string>
     <string name="widget_turntable">Giradischi</string>
     <string name="together">Insieme</string>
@@ -460,7 +460,7 @@
     <string name="first_row_is_header">La prima riga è l\'intestazione</string>
     <string name="tap_to_recognize">Tocca per riconoscere</string>
     <string name="enable_high_refresh_rate">Abilita frequenza di aggiornamento elevata</string>
-    <string name="play_on_app">Riproduci su Meld</string>
+    <string name="play_on_app">Riproduci su FrMusic4all</string>
     <string name="listening">In ascolto…</string>
     <string name="continue_action">Continua</string>
     <string name="enable">Attiva</string>
@@ -572,7 +572,7 @@
     <string name="credits_view_repo">Visualizza archivio</string>
     <string name="buy_mo_a_coffee">Offrimi un caffè!</string>
     <string name="community_and_info">Comunità e Informazioni</string>
-    <string name="metrolist">MELD</string>
+    <string name="metrolist">FRMUSIC4ALL</string>
     <string name="wanna_play_favorite_song">Vuoi riprodurre il loro brano preferito?</string>
     <string name="yeah">Sì!</string>
     <string name="stands_with_palestine">Questo progetto sostiene la Palestina 🇵🇸</string>
@@ -708,7 +708,7 @@
     <string name="alarm_battery_optimization_title">Ottimizzazione della batteria</string>
     <string name="change">Modifica</string>
     <string name="ai_system_prompt">Prompt di sistema</string>
-    <string name="listen_on_metrolist">Ascolta su Meld</string>
+    <string name="listen_on_metrolist">Ascolta su FrMusic4all</string>
     <string name="android_auto">Android Auto</string>
     <string name="android_auto_visible_sections">Sezioni visibili</string>
     <string name="android_auto_youtube_playlists">Mostra le playlist suggerite da YouTube</string>
@@ -889,7 +889,7 @@
     <string name="slide">Diapositiva</string>
     <string name="karaoke">Karaoke</string>
     <string name="apple_music_style">Apple Music</string>
-    <string name="listening_to_metrolist">Ascoltando Meld</string>
+    <string name="listening_to_metrolist">Ascoltando FrMusic4all</string>
     <plurals name="profiles_count">
         <item quantity="one">Interfaccia Equalizzatore</item>
         <item quantity="many">%d profilo</item>
@@ -900,9 +900,9 @@
     <string name="crossfade_beta_message">La dissolvenza incrociata è una nuova funzionalità e potrebbe contenere bug. Se riscontri problemi, segnalali.\n\nQuesta funzionalità disabilita lo scaricamento dell\'audio a causa di limitazioni tecniche.</string>
     <string name="login_successful">Accesso eseguito con successo!</string>
     <string name="discord_activity_name_description">Nome personalizzato per l\'attività. Lascia vuoto per utilizzare l\'impostazione predefinita</string>
-    <string name="discord_competing_metrolist">Competendo su Meld</string>
-    <string name="discord_watching_metrolist">Guardando video su Meld</string>
-    <string name="discord_playing_metrolist">Riproducendo musica su Meld</string>
+    <string name="discord_competing_metrolist">Competendo su FrMusic4all</string>
+    <string name="discord_watching_metrolist">Guardando video su FrMusic4all</string>
+    <string name="discord_playing_metrolist">Riproducendo musica su FrMusic4all</string>
     <string name="discord_button_text_variables">Variabili: {song_name} per il nome del brano, {artist_name} per il nome dell\'artista, {album_name} per il nome dell\'album</string>
     <string name="lyrics_romanize_hindi">Romanizza testo in Hindi</string>
     <string name="lyrics_romanize_punjabi">Romanizza testo in Punjabi</string>

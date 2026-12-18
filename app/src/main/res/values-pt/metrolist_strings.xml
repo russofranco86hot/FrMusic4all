@@ -182,10 +182,10 @@
     <string name="wrapped_total_artists_subtitle">artistas únicos</string>
     <string name="wrapped_total_songs_title">Tu ouviste a</string>
     <string name="wrapped_total_songs_subtitle">músicas únicas</string>
-    <string name="wrapped_intro_title">MELD</string>
+    <string name="wrapped_intro_title">FRMUSIC4ALL</string>
     <string name="wrapped_intro_subtitle">está na hora de ver o que andaste a ouvir</string>
     <string name="wrapped_intro_button">vamos lá!</string>
-    <string name="wrapped_logo_content_description">Logo do Meld</string>
+    <string name="wrapped_logo_content_description">Logo do FrMusic4all</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">O TEU WRAPPED ESTÁ PRONTO!</string>
     <string name="wrapped_ready_subtitle">Está na hora de ver o que amaste este ano.</string>
@@ -214,7 +214,7 @@
     <string name="enable_scrobbling">Habilitar \"scrobbling\"</string>
     <string name="lastfm_now_playing">Enviar a Tocar Agora</string>
     <string name="last_fm_send_likes">Enviar Gostos/Não Gostos</string>
-    <string name="last_fm_send_likes_description">Músicas curtidas/descurtidas no Last.fm quando são curtidas/descurtidas no Meld</string>
+    <string name="last_fm_send_likes_description">Músicas curtidas/descurtidas no Last.fm quando são curtidas/descurtidas no FrMusic4all</string>
     <string name="logging_in">A iniciar sessão…</string>
     <string name="scrobbling_configuration">Configuração do \"Scrobbling\"</string>
     <string name="scrobble_min_track_duration">\"Scrobblar\" músicas com duração superior a</string>
@@ -286,7 +286,7 @@
     <string name="error_playback_failed">Erro na reprodução</string>
     <string name="album_art">Arte do álbum</string>
     <string name="no_song_playing">Sem música a tocar</string>
-    <string name="tap_to_open">Toca para abrir o Meld</string>
+    <string name="tap_to_open">Toca para abrir o FrMusic4all</string>
     <string name="previous">Retroceder</string>
     <string name="play_pause">Reproduzir/Pausar</string>
     <string name="next">Próximo</string>
@@ -458,7 +458,7 @@
     <string name="error_podcast_unsubscribe">Falha ao des-subscrever ao podcast</string>
     <string name="view_channel">Ver canal</string>
     <string name="not_playing">Sem música a tocar</string>
-    <string name="tap_to_play">Toca para abrir o Meld</string>
+    <string name="tap_to_play">Toca para abrir o FrMusic4all</string>
     <string name="widget_music_player">Reprodutor de Música</string>
     <string name="widget_recognizer_name">Reconhecedor de Música</string>
     <string name="widget_recognizer_description">Identica músicas tocando ao teu redor diretamente do teu ecrã inicial</string>
@@ -532,7 +532,7 @@
     <string name="slide">Deslizar</string>
     <string name="karaoke">Karaoke</string>
     <string name="apple_music_style">Apple Music</string>
-    <string name="listening_to_metrolist">Ouvir no Meld</string>
+    <string name="listening_to_metrolist">Ouvir no FrMusic4all</string>
     <plurals name="profiles_count">
         <item quantity="one">%d perfil</item>
         <item quantity="many">%d perfis</item>

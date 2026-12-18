@@ -176,7 +176,7 @@
     <string name="enable_scrobbling">Habilitar scrobbling</string>
     <string name="lastfm_now_playing">Enviar Reproducció Actual</string>
     <string name="last_fm_send_likes">Enviar Agrada/No m\'agrada</string>
-    <string name="last_fm_send_likes_description">Indicar que M\'agrada/No m\'agrada a Last.fm en indicar M\'agrada/No m\'agrada a Meld</string>
+    <string name="last_fm_send_likes_description">Indicar que M\'agrada/No m\'agrada a Last.fm en indicar M\'agrada/No m\'agrada a FrMusic4all</string>
     <string name="logging_in">Iniciant sessió…</string>
     <string name="scrobbling_configuration">Configuració de scrobbling</string>
     <string name="scrobble_min_track_duration">Fer scrobble a cançons més llargues de</string>
@@ -225,10 +225,10 @@
     <string name="wrapped_total_artists_subtitle">artistes únics</string>
     <string name="wrapped_total_songs_title">Has escoltat</string>
     <string name="wrapped_total_songs_subtitle">cançons diferents</string>
-    <string name="wrapped_intro_title">MELD</string>
+    <string name="wrapped_intro_title">FRMUSIC4ALL</string>
     <string name="wrapped_intro_subtitle">És hora de veure què has estat escoltant</string>
     <string name="wrapped_intro_button">anem!</string>
-    <string name="wrapped_logo_content_description">Logo de Meld</string>
+    <string name="wrapped_logo_content_description">Logo de FrMusic4all</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">EL TEU RECOPILATORI ESTÀ PREPARAT!</string>
     <string name="wrapped_ready_subtitle">És hora de veure què t\'ha encantat enguany.</string>
@@ -285,7 +285,7 @@
     <string name="show_artist_subscriber_count">Mostra el nombre de subscriptors</string>
     <string name="show_artist_monthly_listeners">Mostra els oients mensuals</string>
     <string name="crop_album_art">Retalla la coberta de l\'àlbum</string>
-    <string name="tap_to_open">Toqueu per obrir el Meld</string>
+    <string name="tap_to_open">Toqueu per obrir el FrMusic4all</string>
     <string name="remember_shuffle_and_repeat">Recorda l\'aleatori i la repetició</string>
     <string name="pause_music_when_media_is_muted">Pausa la música en silenciar la multimèdia</string>
     <string name="widget_description">Giny reproductor de música amb controls integrats</string>
@@ -364,11 +364,11 @@
     <string name="crash_description">S\'ha produït un error inesperat. Per favor, enviï\'ns l\'informe de fallida per a ajudar-nos a solucionar el problema.</string>
     <string name="crash_share_logs">Compartir Registres</string>
     <string name="crash_share_title">Enviar l\'informe de fallida</string>
-    <string name="crash_report_subject">Informe de Fallida de Meld</string>
+    <string name="crash_report_subject">Informe de Fallida de FrMusic4all</string>
     <string name="crash_close">Tancar</string>
     <string name="crash_no_log">No hi ha registres de fallida disponibles</string>
     <string name="not_playing">Cap cançó sonant</string>
-    <string name="tap_to_play">Prem per obrir Meld</string>
+    <string name="tap_to_play">Prem per obrir FrMusic4all</string>
     <string name="widget_music_player">Reproductor de música</string>
     <string name="widget_turntable">Tocadiscs</string>
     <string name="together">Junts</string>
@@ -479,7 +479,7 @@
     <string name="clear_recognition_history_confirm">Està segur de que vol buidar tot l\'historial de reconeixements?</string>
     <string name="delete_from_history">Elimina de l\'historial</string>
     <string name="re_listen">Escoltar de nou</string>
-    <string name="play_on_app">Reprodueix amb Meld</string>
+    <string name="play_on_app">Reprodueix amb FrMusic4all</string>
     <string name="map_csv_columns">Mapatge de Columnes CSV</string>
     <string name="first_row_is_header">La primera fila son les capçaleres</string>
     <string name="artist_name_column">Columna del nom de l\'Artista</string>
@@ -608,7 +608,7 @@
     <string name="credits_view_repo">Veure Repositori</string>
     <string name="buy_mo_a_coffee">Compra\'m un cafè</string>
     <string name="community_and_info">Comunitat &amp; informació</string>
-    <string name="metrolist">MELD</string>
+    <string name="metrolist">FRMUSIC4ALL</string>
     <string name="wanna_play_favorite_song">Vols escoltar la teua cançó preferida?</string>
     <string name="yeah">Sí</string>
     <string name="stands_with_palestine">Aquest projecte dona suport a Palestina 🇵🇸</string>
@@ -718,7 +718,7 @@
     <string name="slide">Lliscar</string>
     <string name="karaoke">Karaoke</string>
     <string name="apple_music_style">Apple Music</string>
-    <string name="listening_to_metrolist">Escoltant Meld</string>
+    <string name="listening_to_metrolist">Escoltant FrMusic4all</string>
     <string name="line_by_line_dialog_desc">Es tracta d\'una característica experimental propensa a errades.\n\nPer defecte, la llengua es determina per a tota la cançó, però amb aquesta opció, en el seu lloc, es determinarà la línia per línia. Açò permetrà que cançons multi-llengua funcionen correctament PERÒ la llengua detectada pot no ser sempre correcta (per exemple, si hi ha una lletra en ucraïnés que no conté cap caràcter específic de l\'idioma pot ser romanitzada com a russa).\n\nSi no té cap problema, es recomana mantenir aquesta opció desactivada.</string>
     <plurals name="profiles_count">
         <item quantity="one">%d Perfil</item>
@@ -730,9 +730,9 @@
     <string name="crossfade_beta_message">El transicionat suau es una nova funcionalitat que pot presentar errors. Si trobes cap problema, per favor, informa\'ns.\n\nAquesta funcionalitat deshabilita la descarrega d\'àudio a causa de limitacions tècniques.</string>
     <string name="login_successful">Sessió iniciada amb èxit!</string>
     <string name="discord_button_text_variables">Variables: {nom_cançó}, {nom_artista}, {nom_album}</string>
-    <string name="discord_playing_metrolist">Reproduint Meld</string>
-    <string name="discord_watching_metrolist">Veient Meld</string>
-    <string name="discord_competing_metrolist">Competint a Meld</string>
+    <string name="discord_playing_metrolist">Reproduint FrMusic4all</string>
+    <string name="discord_watching_metrolist">Veient FrMusic4all</string>
+    <string name="discord_competing_metrolist">Competint a FrMusic4all</string>
     <string name="discord_activity_name_description">Nom personalitzat per a l\'activitat (buit de manera predeterminada)</string>
     <string name="lyrics_romanize_hindi">Romanitza lletra en Hindi</string>
     <string name="lyrics_romanize_punjabi">Romanitza lletra en Panjabi</string>
